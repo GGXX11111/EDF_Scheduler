@@ -61,7 +61,8 @@ int main(void)
     task_init(&task_app, app_init, app_handler, TASK_PRIORITY_NORMAL, NULL);
     stream_init(&stream_rx, g_rx_buf, sizeof(g_rx_buf), &task_app, EVT_UART_RX);
 
-    timer_init(&timer_tick, TIMER_MODE_PERIODIC, TIMER_MS(500), &task_app, EVT_TIMEOUT);
+    timer_init(&timer_tick, TIMER_MODE_PERIODIC, TIMER_MS(500),
+               &task_app, EVT_TIMEOUT, (fp_timer_action_func)NULL);
     timer_start(&timer_tick);
 
     task_scheduler_start();   /* 永不返回 */
@@ -104,7 +105,7 @@ void USART1_IRQHandler(void)
 
 | 函数 | 说明 | 中断可用 |
 | --- | --- | :---: |
-| `msg_queue_init` | 初始化，`capacity` 必须为 2 的幂 | ✗ |
+| `msg_queue_init` | 初始化，`capacity` 必须为 2 的幂，`buffer` 长度 ≥ `msg_size × capacity` | ✗ |
 | `msg_queue_send` | 发送定长消息，满则返回 `EDF_ERR`（不覆盖） | ✓ |
 | `msg_queue_recv` | 接收，空则返回 `EDF_ERR` | ✓ |
 | `msg_queue_peek` | 窥视队首，不消费 | ✓ |
@@ -114,7 +115,7 @@ void USART1_IRQHandler(void)
 
 | 函数 | 说明 | 中断可用 |
 | --- | --- | :---: |
-| `stream_init` | 初始化，`capacity` 为 2 的幂，`buffer` 4 字节对齐 | ✗ |
+| `stream_init` | 初始化，`capacity` 为 2 的幂，`buffer` 长度 ≥ `capacity` 且 4 字节对齐 | ✗ |
 | `stream_write` / `stream_read` | 拷贝式读写，可部分完成，实际长度由出参返回 | ✓ |
 | `stream_peek` | 窥视，不消费 | ✓ |
 | `stream_get_write_ptr` + `stream_advance_write` | 零拷贝写（DMA 场景） | ✓ |
@@ -203,11 +204,12 @@ void hal_timer_isr(void)
 1. `handler` 非抢占，必须快速返回；禁止死循环、忙等、阻塞调用。
 2. `handler` 返回**未处理的事件位**，调度器合并回任务并重新入队。禁止返回 `EVENT_FULL`。
 3. `*_init` 类函数禁止在中断中调用，其余运行期接口均中断安全。
-4. 控制块必须零初始化，用 `TASK_DEFINE` / `TIMER_DEFINE` / `MSGQ_DEFINE` / `STREAM_DEFINE`。
+4. 控制块必须零初始化，用 `TASK_DEFINE` / `TIMER_DEFINE` / `MSGQ_DEFINE` / `STREAM_DEFINE` / `FSM_DEFINE`。
 5. 控制块创建后长期存在，没有销毁接口。
 6. 定时器 tick 为相对递减：关中断超过一个 tick 周期会丢 tick 且不会自愈，需控制临界区时长。
 7. 定时器到期**只置位绑定任务的事件**，不执行回调。`TIMER_MS()` / `TIMER_SEC()` 换算 tick。单次定时器到期后停在 `EXPIRED`，需 `timer_start()` 复用；`notify_task` 为 `NULL` 时到期无任何通知。
-8. `fsm_dispatch()` 允许在中断中调用，但此时转移动作必须中断安全：不得阻塞、不得长时间循环、不得调用 `*_init`。建议中断侧只做状态迁移，耗时处理通过 `task_set_event()` 抛给任务。
-9. 转移表按顺序首次匹配；`fsm_dispatch` 先更新 `current_state` 再执行转移动作；动作内禁止再次 `fsm_dispatch`（被 `busy` 拒绝）；`to == FSM_STATE_SELF` 表示内部转移，只执行动作、不改状态。
-10. 同一个 `fsm_t` 实例只能由一个执行上下文派发。
-11. `fsm_init` 只设置初始状态，不执行任何动作；需要上电初始化动作时，在 `fsm_init()` 之后自行调用。`fsm_init` 会校验整张转移表（`from` 合法、`to` 非 `FSM_STATE_NONE`、`event` 非空），表误直接返回 `NULL`。`event` 只含一个事件位、同一实例不重入派发，均由调用者保证，框架不做运行期检查。
+8. `task_init` 内部会立即执行 `init_func`，此时其余组件尚未初始化，`init_func` 里不能假设它们已就绪。需要绑定任务句柄的组件（stream / msg_queue / timer / fsm）可以在 `init_func` 内初始化（那里 `task` 参数已可用），也可以在 `task_init()` 返回后于 `main` 里按序初始化。
+9. `fsm_init` 只设置 `current_state`，不执行任何转移动作；需要上电初始化动作时，在 `fsm_init()` 之后自行调用。
+10. `fsm_dispatch()` 允许在中断中调用，但此时转移动作必须中断安全：不得阻塞、不得长时间循环、不得调用 `*_init`。建议中断侧只做状态迁移，耗时处理通过 `task_set_event()` 抛给任务。
+11.  转移表按顺序首次匹配；`fsm_dispatch` 先更新 `current_state` 再执行转移动作；动作内禁止再次 `fsm_dispatch`（被 `busy` 拒绝）；`to == FSM_STATE_SELF` 表示内部转移，只执行动作、不改状态。
+12.  同一个 `fsm_t` 实例只能由一个执行上下文派发。
