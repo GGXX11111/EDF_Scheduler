@@ -89,6 +89,7 @@ void USART1_IRQHandler(void)
 | `task_init` | 初始化任务，内部立即执行 `init_func` | ✗ |
 | `task_set_event` | 置位事件，必要时入就绪队列 | ✓ |
 | `task_clear_event` | 清除事件位，清空时出就绪队列 | ✓ |
+| `task_check_event` | 查询任务是否已置位指定事件 | ✓ |
 | `task_scheduler_start` | 启动调度循环，不返回 | — |
 
 ### 定时器
@@ -100,6 +101,7 @@ void USART1_IRQHandler(void)
 | `timer_stop` | 停止 | ✓ |
 | `timer_set_mode` | 改单次 / 周期 | ✓ |
 | `timer_set_reload` | 改周期，运行中立即重新计时 | ✓ |
+| `timer_get_status` | 查询状态（`IDLE` / `RUNNING` / `STOPPED` / `EXPIRED`），句柄无效返回 `IDLE` | ✓ |
 
 ### 消息队列
 
@@ -109,7 +111,7 @@ void USART1_IRQHandler(void)
 | `msg_queue_send` | 发送定长消息，满则返回 `EDF_ERR`（不覆盖） | ✓ |
 | `msg_queue_recv` | 接收，空则返回 `EDF_ERR` | ✓ |
 | `msg_queue_peek` | 窥视队首，不消费 | ✓ |
-| `msg_queue_get_count` / `msg_queue_flush` | 计数 / 清空 | ✓ |
+| `msg_queue_get_count` / `msg_queue_get_free` / `msg_queue_flush` | 计数 / 剩余空间 / 清空 | ✓ |
 
 ### 字节流
 
@@ -120,7 +122,7 @@ void USART1_IRQHandler(void)
 | `stream_peek` | 窥视，不消费 | ✓ |
 | `stream_get_write_ptr` + `stream_advance_write` | 零拷贝写（DMA 场景） | ✓ |
 | `stream_get_read_ptr` + `stream_advance_read` | 零拷贝读 | ✓ |
-| `stream_get_used` / `stream_flush` | 已用字节数 / 清空 | ✓ |
+| `stream_get_used` / `stream_get_free` / `stream_flush` | 已用 / 剩余空间 / 清空 | ✓ |
 
 ### 状态机
 
