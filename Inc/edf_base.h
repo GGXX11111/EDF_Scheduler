@@ -77,6 +77,14 @@ extern volatile hal_size_t g_critical_count;
                                             } while (0)
 
 #define EDF_IDLE_HOOK()                     __WFI()
+
+/* 原子操作：覆盖框架默认的无保护实现，保证 M0+ 上读-改-写不被打断 */
+#define ATOMIC_ADD(ptr, val)                do { HAL_ENTER_CRITICAL_SECTION(); *(ptr) += (val); HAL_EXIT_CRITICAL_SECTION(); } while (0)
+#define ATOMIC_SUB(ptr, val)                do { HAL_ENTER_CRITICAL_SECTION(); *(ptr) -= (val); HAL_EXIT_CRITICAL_SECTION(); } while (0)
+#define ATOMIC_INC(ptr)                     do { HAL_ENTER_CRITICAL_SECTION(); *(ptr) += 1; HAL_EXIT_CRITICAL_SECTION(); } while (0)
+#define ATOMIC_DEC(ptr)                     do { HAL_ENTER_CRITICAL_SECTION(); *(ptr) -= 1; HAL_EXIT_CRITICAL_SECTION(); } while (0)
+#define ATOMIC_OR(ptr, val)                 do { HAL_ENTER_CRITICAL_SECTION(); *(ptr) |= (val); HAL_EXIT_CRITICAL_SECTION(); } while (0)
+#define ATOMIC_AND(ptr, val)                do { HAL_ENTER_CRITICAL_SECTION(); *(ptr) &= (val); HAL_EXIT_CRITICAL_SECTION(); } while (0)
 /* ========================================================= */
 
 /* 开中断 */
