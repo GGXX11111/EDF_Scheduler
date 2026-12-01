@@ -241,6 +241,27 @@ edf_status_t timer_set_reload(timer_t *timer, timer_tick_t timer_reload)
 }
 
 /**
+ * @brief 获取定时器状态
+ */
+timer_status_t timer_get_status(const timer_t *timer)
+{
+    timer_status_t status;
+
+    if (timer == (const timer_t*)NULL || timer->inited == 0)
+    {
+        return TIMER_STATUS_IDLE;
+    }
+
+    HAL_ENTER_CRITICAL_SECTION();
+
+    status = timer->timer_status;
+
+    HAL_EXIT_CRITICAL_SECTION();
+
+    return status;
+}
+
+/**
  * @brief 定时器更新函数，应该在系统时钟中断服务程序中调用
  *
  * 处理流程：

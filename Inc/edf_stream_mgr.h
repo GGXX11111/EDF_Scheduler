@@ -166,6 +166,15 @@ edf_status_t stream_peek(stream_t *stream,
 hal_size_t stream_get_used(stream_t *stream);
 
 /**
+ * @brief 获取剩余可写字节数
+ * @param stream 字节流句柄
+ * @return 当前剩余可写字节数（capacity - count），参数无效返回 0
+ * @note 允许在中断上下文调用
+ * @note 该值仅供判断，实际写入量仍以 stream_write() 的出参为准
+ */
+hal_size_t stream_get_free(stream_t *stream);
+
+/**
  * @brief 清空字节流
  * @param stream 字节流句柄
  * @return 成功返回EDF_OK，失败返回EDF_ERR
