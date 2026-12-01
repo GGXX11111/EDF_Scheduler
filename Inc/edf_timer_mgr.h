@@ -159,6 +159,15 @@ edf_status_t timer_set_mode(timer_t *timer, timer_mode_t timer_mode);
 edf_status_t timer_set_reload(timer_t *timer, timer_tick_t timer_reload);
 
 /**
+ * @brief 获取定时器状态
+ * @param timer 定时器句柄
+ * @return 当前状态：TIMER_STATUS_IDLE / RUNNING / STOPPED / EXPIRED
+ * @note 句柄无效或未初始化时返回 TIMER_STATUS_IDLE
+ * @note 允许在中断上下文调用
+ */
+timer_status_t timer_get_status(const timer_t *timer);
+
+/**
  * @brief 更新所有软件定时器
  * @note 此函数需要由 hal_timer_isr() 调用，用户不应直接调用
  * @note 必须在中断上下文调用
