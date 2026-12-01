@@ -469,6 +469,28 @@ hal_size_t stream_get_used(stream_t *stream)
 }
 
 /**
+ * @brief 获取剩余可写字节数
+ */
+hal_size_t stream_get_free(stream_t *stream)
+{
+    hal_size_t free_size;
+
+    if (stream == (stream_t *)NULL || 
+		stream->inited == 0)
+    {
+        return 0;
+    }
+
+    HAL_ENTER_CRITICAL_SECTION();
+
+    free_size = stream->capacity - stream->count;
+
+    HAL_EXIT_CRITICAL_SECTION();
+
+    return free_size;
+}
+
+/**
  * @brief 清空字节流
  */
 edf_status_t stream_flush(stream_t *stream)

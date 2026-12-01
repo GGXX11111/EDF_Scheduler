@@ -109,6 +109,15 @@ edf_status_t msg_queue_peek(msg_queue_t *queue, void *out);
 msg_count_t msg_queue_get_count(msg_queue_t *queue);
 
 /**
+ * @brief 获取队列剩余可容纳的消息数
+ * @param queue 队列句柄
+ * @return 剩余可发送条数（capacity - count），参数无效返回 0
+ * @note 允许在中断上下文调用
+ * @note 该值仅供判断，实际能否发送仍以 msg_queue_send() 的返回值为准
+ */
+msg_count_t msg_queue_get_free(msg_queue_t *queue);
+
+/**
  * @brief 清空队列中的所有消息
  * @param queue 队列句柄
  * @return 成功返回EDF_OK，失败返回EDF_ERR

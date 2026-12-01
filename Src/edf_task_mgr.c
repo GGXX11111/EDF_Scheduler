@@ -157,6 +157,29 @@ edf_status_t task_clear_event(task_t *task, task_event_t event)
 }
 
 /**
+ * @brief 检查任务是否已置位指定事件
+ */
+edf_bool_t task_check_event(const task_t *task, task_event_t event)
+{
+    edf_bool_t ret;
+
+    if (task == (const task_t*)NULL || 
+		task->inited == 0 || 
+		event == EVENT_NULL)
+    {
+        return EDF_FALSE;
+    }
+
+    HAL_ENTER_CRITICAL_SECTION();
+
+    ret = ((task->task_event & event) != EVENT_NULL) ? EDF_TRUE : EDF_FALSE;
+
+    HAL_EXIT_CRITICAL_SECTION();
+
+    return ret;
+}
+
+/**
  * @brief 启动任务调度器，进入调度循环
  * @note 此函数永不返回
  */

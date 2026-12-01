@@ -149,6 +149,17 @@ edf_status_t task_set_event(task_t *task, task_event_t event);
 edf_status_t task_clear_event(task_t *task, task_event_t event);
 
 /**
+ * @brief 检查任务是否已置位指定事件
+ * @param task  任务句柄
+ * @param event 待检查的事件标志，可组合；任一位已置位即返回 EDF_TRUE
+ * @return 已置位返回 EDF_TRUE，否则返回 EDF_FALSE（含参数无效）
+ * @note 允许在中断上下文调用
+ * @note 只反映调用瞬间的状态。handler 执行期间该批次事件已由调度器取走，
+ *       此时查询结果为 0，不代表任务没有待处理事件
+ */
+edf_bool_t task_check_event(const task_t *task, task_event_t event);
+
+/**
  * @brief 启动任务调度器，进入调度循环
  * @note 此函数永不返回，不可重入，禁止在任务 handler 内再次调用
  */

@@ -216,6 +216,28 @@ msg_count_t msg_queue_get_count(msg_queue_t *queue)
 }
 
 /**
+ * @brief 获取队列剩余可容纳的消息数
+ */
+msg_count_t msg_queue_get_free(msg_queue_t *queue)
+{
+    msg_count_t free_count;
+
+    if (queue == (msg_queue_t*)NULL || 
+		queue->inited == 0)
+    {
+        return 0;
+    }
+
+    HAL_ENTER_CRITICAL_SECTION();
+
+    free_count = (msg_count_t)(queue->capacity - queue->count);
+
+    HAL_EXIT_CRITICAL_SECTION();
+
+    return free_count;
+}
+
+/**
  * @brief 清空队列中的所有消息
  */
 edf_status_t msg_queue_flush(msg_queue_t *queue)
