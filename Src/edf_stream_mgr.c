@@ -126,7 +126,7 @@ edf_status_t stream_write(stream_t *stream,
 
     if (len > 0)
     {
-        /* 处理环形回绕：先写 tail 到 buffer 末尾，再从头写剩余 */
+        /* 处理环形回绕 */
         first_chunk  = stream->capacity - STREAM_IDX(stream, stream->tail);
         if (first_chunk > len)
         {
@@ -159,7 +159,7 @@ edf_status_t stream_write(stream_t *stream,
 
     *written = len;
 
-    /* 临界区外触发通知，避免临界区内做过长操作 */
+    /* 临界区外触发通知 */
     if (notify && stream->notify_task != (task_t *)NULL)
     {
         task_set_event(stream->notify_task, stream->notify_event);
@@ -176,8 +176,13 @@ edf_status_t stream_read(stream_t *stream,
                          hal_size_t len,
                          hal_size_t *readed)
 {
-    edf_status_t ret;
+    uint8_t *dst;
+    hal_size_t avail;
+    hal_size_t first_chunk;
+    hal_size_t second_chunk;
+    hal_size_t idx;
 
+    /* 参数检查 */
     if (stream == (stream_t *)NULL || 
 		stream->inited == 0 || 
 		readed == (hal_size_t *)NULL || 
@@ -186,25 +191,59 @@ edf_status_t stream_read(stream_t *stream,
         return EDF_ERR;
     }
 
+    /* 长度为 0 视为合法空操作 */
     if (len == 0)
     {
         *readed = 0;
         return EDF_OK;
     }
 
-    ret = stream_peek(stream, out, len, readed);
+    dst = (uint8_t *)out;
 
-    if (ret == EDF_OK && *readed > 0)
+    HAL_ENTER_CRITICAL_SECTION();
+
+    /* 剩余数据不足：只读取已有部分，实际读取量由 readed 返回 */
+    avail = stream->count;
+    if (len > avail)
     {
-        HAL_ENTER_CRITICAL_SECTION();
-
-        stream->head  += *readed;
-        stream->count -= *readed;
-
-        HAL_EXIT_CRITICAL_SECTION();
+        len = avail;
     }
 
-    return ret;
+    if (len > 0)
+    {
+        /* 处理环形回绕 */
+        first_chunk  = stream->capacity - STREAM_IDX(stream, stream->head);
+        if (first_chunk > len)
+        {
+            first_chunk = len;
+        }
+        second_chunk = len - first_chunk;
+
+        if (first_chunk > 0)
+        {
+            idx = STREAM_IDX(stream, stream->head);
+            for (hal_size_t i = 0; i < first_chunk; i++)
+            {
+                dst[i] = stream->buffer[idx + i];
+            }
+        }
+        if (second_chunk > 0)
+        {
+            for (hal_size_t i = 0; i < second_chunk; i++)
+            {
+                dst[first_chunk + i] = stream->buffer[i];
+            }
+        }
+
+        stream->head  += len;
+        stream->count -= len;
+    }
+
+    HAL_EXIT_CRITICAL_SECTION();
+
+    *readed = len;
+
+    return EDF_OK;
 }
 
 /**

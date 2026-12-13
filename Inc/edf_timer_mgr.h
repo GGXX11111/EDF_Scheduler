@@ -124,6 +124,8 @@ timer_t *timer_init(timer_t *timer,
  * @return 成功返回EDF_OK，失败返回EDF_ERR
  * @note 已运行的定时器不会重复启动
  * @note 允许在中断上下文调用
+ * @note 首次调用会在临界区内调用 hal_timer_init() 初始化硬件定时器，
+ * 		 因此要求其必须简短、不得阻塞
  */
 edf_status_t timer_start(timer_t *timer);
 
@@ -171,6 +173,8 @@ timer_status_t timer_get_status(const timer_t *timer);
  * @brief 更新所有软件定时器
  * @note 此函数需要由 hal_timer_isr() 调用，用户不应直接调用
  * @note 必须在中断上下文调用
+ * @note 全程在临界区内执行：关中断时长为 O(当拍到期定时器数)，包括set event 和 
+ * 		 real_time_action 两个部分，因此要求 real_time_action 必须简短、不得阻塞
  */
 void timer_update(void);
 

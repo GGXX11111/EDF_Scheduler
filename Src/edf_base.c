@@ -26,6 +26,9 @@
 /* 临界区嵌套计数器 */
 volatile hal_size_t g_critical_count = 0;
 
+/* 中断状态保存 */
+volatile uint32_t g_critical_saved_primask = 0;
+
 /* Exported functions --------------------------------------------------------*/
 
 /* 软件定时器更新函数（由timer_mgr模块提供） */
