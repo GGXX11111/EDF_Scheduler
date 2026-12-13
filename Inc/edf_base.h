@@ -51,47 +51,44 @@ typedef enum edf_bool
     EDF_TRUE  = 1       // 真
 } edf_bool_t;
 
-/* 临界区嵌套计数器 */
-extern volatile hal_size_t g_critical_count;
-
-/* 开中断 */
+/* 关中断 */
 #ifndef HAL_DISABLE_INTERRUPTS
     #define HAL_DISABLE_INTERRUPTS()            do { } while (0)
 #endif
 
-/* 关中断 */
+/* 开中断 */
 #ifndef HAL_ENABLE_INTERRUPTS
     #define HAL_ENABLE_INTERRUPTS()             do { } while (0)
 #endif
 
 /* 进入临界区 */
 #ifndef HAL_ENTER_CRITICAL_SECTION
-    #define HAL_ENTER_CRITICAL_SECTION()		do { } while (0)
+    #error "未实现 HAL_ENTER_CRITICAL_SECTION!!!"
 #endif
 
 /* 退出临界区 */
 #ifndef HAL_EXIT_CRITICAL_SECTION
-    #define HAL_EXIT_CRITICAL_SECTION()			do { } while (0)
+    #error "未实现 HAL_EXIT_CRITICAL_SECTION!!!"
 #endif
 
 /* 原子操作 */
 #ifndef ATOMIC_ADD
-	#define ATOMIC_ADD(ptr, val)             	do { *(ptr) += (val); } while (0)
+	#define ATOMIC_ADD(ptr, val)             	do { HAL_ENTER_CRITICAL_SECTION(); *(ptr) += (val); HAL_EXIT_CRITICAL_SECTION(); } while (0)
 #endif
 #ifndef ATOMIC_SUB
-	#define ATOMIC_SUB(ptr, val)             	do { *(ptr) -= (val); } while (0)
+	#define ATOMIC_SUB(ptr, val)             	do { HAL_ENTER_CRITICAL_SECTION(); *(ptr) -= (val); HAL_EXIT_CRITICAL_SECTION(); } while (0)
 #endif
 #ifndef ATOMIC_INC
-	#define ATOMIC_INC(ptr)                  	do { *(ptr) += 1; } while (0)
+	#define ATOMIC_INC(ptr)                  	do { HAL_ENTER_CRITICAL_SECTION(); *(ptr) += 1; HAL_EXIT_CRITICAL_SECTION(); } while (0)
 #endif
 #ifndef ATOMIC_DEC
-	#define ATOMIC_DEC(ptr)                  	do { *(ptr) -= 1; } while (0)
+	#define ATOMIC_DEC(ptr)                  	do { HAL_ENTER_CRITICAL_SECTION(); *(ptr) -= 1; HAL_EXIT_CRITICAL_SECTION(); } while (0)
 #endif
 #ifndef ATOMIC_OR
-	#define ATOMIC_OR(ptr, val)              	do { *(ptr) |= (val); } while (0)
+	#define ATOMIC_OR(ptr, val)              	do { HAL_ENTER_CRITICAL_SECTION(); *(ptr) |= (val); HAL_EXIT_CRITICAL_SECTION(); } while (0)
 #endif
 #ifndef ATOMIC_AND
-	#define ATOMIC_AND(ptr, val)             	do { *(ptr) &= (val); } while (0)
+	#define ATOMIC_AND(ptr, val)             	do { HAL_ENTER_CRITICAL_SECTION(); *(ptr) &= (val); HAL_EXIT_CRITICAL_SECTION(); } while (0)
 #endif
 
 /* 空闲任务钩子 */

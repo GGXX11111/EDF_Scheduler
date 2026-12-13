@@ -100,13 +100,15 @@ edf_status_t timer_start(timer_t *timer)
         return EDF_ERR;
     }
 
+    HAL_ENTER_CRITICAL_SECTION();
+
     /* 硬件初始化 */
     if (hw_timer_init(EDF_TICK_FREQ_HZ) != EDF_OK)
     {
+        HAL_EXIT_CRITICAL_SECTION();
+
         return EDF_ERR;
     }
-
-    HAL_ENTER_CRITICAL_SECTION();
 
     if (timer->timer_status != TIMER_STATUS_RUNNING)
     {

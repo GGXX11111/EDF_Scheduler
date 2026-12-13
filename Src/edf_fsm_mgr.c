@@ -87,9 +87,13 @@ edf_status_t fsm_dispatch(fsm_t *fsm, fsm_event_t event)
         return EDF_ERR;
     }
 
+    HAL_ENTER_CRITICAL_SECTION();
+
     /* 转移动作内部再次派发，直接拒绝，避免状态被破坏 */
     if (fsm->busy != 0)
     {
+        HAL_EXIT_CRITICAL_SECTION();
+
         return EDF_ERR;
     }
 
@@ -99,6 +103,8 @@ edf_status_t fsm_dispatch(fsm_t *fsm, fsm_event_t event)
     if (transition == (const fsm_transition_t*)NULL)
     {
         /* 当前状态不响应此事件，状态保持不变 */
+        HAL_EXIT_CRITICAL_SECTION();
+
         return EDF_ERR;
     }
 
@@ -110,12 +116,19 @@ edf_status_t fsm_dispatch(fsm_t *fsm, fsm_event_t event)
         fsm->current_state = transition->to;
     }
 
+    HAL_EXIT_CRITICAL_SECTION();
+
+    /* 动作在临界区外执行 */
     if (transition->action != (fp_fsm_action)NULL)
     {
         transition->action(fsm, event);
     }
 
+    HAL_ENTER_CRITICAL_SECTION();
+
     fsm->busy = 0;
+
+    HAL_EXIT_CRITICAL_SECTION();
 
     return EDF_OK;
 }
@@ -132,14 +145,20 @@ edf_status_t fsm_reset(fsm_t *fsm)
         return EDF_ERR;
     }
 
+    HAL_ENTER_CRITICAL_SECTION();
+
     /* 转移动作执行中不允许复位，避免状态被动作覆盖 */
     if (fsm->busy != 0)
     {
+        HAL_EXIT_CRITICAL_SECTION();
+
         return EDF_ERR;
     }
 
     /* 只恢复状态，不执行任何转移动作 */
     fsm->current_state = fsm->initial_state;
+
+    HAL_EXIT_CRITICAL_SECTION();
 
     return EDF_OK;
 }
