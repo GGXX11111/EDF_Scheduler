@@ -23,12 +23,6 @@ typedef struct timer_list
 
 /* Private variables ---------------------------------------------------------*/
 
-/* 硬件定时器激活状态 */
-static volatile timer_hw_state_t g_timer_hw_active = TIMER_HW_INACTIVE;
-
-/* 硬件定时器是否已完成初始化 */
-static volatile uint8_t g_timer_hw_inited = 0;
-
 /* 全局软件定时器双向链表 */
 static timer_list_t g_timer_list = {0};
 
@@ -41,9 +35,6 @@ static void dlist_remove(timer_t *timer);
 static void dlist_push_back(timer_t *timer);
 static void delta_insert(timer_t *timer);
 static void delta_splice_out(timer_t *timer);
-static edf_status_t hw_timer_init(timer_tick_t tick_freq);
-static edf_status_t hw_timer_start(void);
-static edf_status_t hw_timer_stop(void);
 
 /* Exported constants --------------------------------------------------------*/
 
@@ -91,7 +82,7 @@ timer_t *timer_init(timer_t *timer,
  */
 edf_status_t timer_start(timer_t *timer)
 {
-    uint8_t inserted = 0;
+    uint32_t irq_key;
 
     /* 参数检查 */
     if (timer == (timer_t*)NULL || 
@@ -100,15 +91,7 @@ edf_status_t timer_start(timer_t *timer)
         return EDF_ERR;
     }
 
-    HAL_ENTER_CRITICAL_SECTION();
-
-    /* 硬件初始化 */
-    if (hw_timer_init(EDF_TICK_FREQ_HZ) != EDF_OK)
-    {
-        HAL_EXIT_CRITICAL_SECTION();
-
-        return EDF_ERR;
-    }
+    irq_key = hal_critical_enter();
 
     if (timer->timer_status != TIMER_STATUS_RUNNING)
     {
@@ -116,28 +99,9 @@ edf_status_t timer_start(timer_t *timer)
         timer->timer_status = TIMER_STATUS_RUNNING;
         timer->delta_ticks = timer->timer_reload;
         delta_insert(timer);
-        inserted = 1U;
     }
 
-    /* 确认硬件确实启动 */
-    if (g_timer_hw_active == TIMER_HW_INACTIVE)
-    {
-        if (hw_timer_start() != EDF_OK)
-        {
-            /* 启动失败：回滚本次插入，避免定时器悬挂在链表中 */
-            if (inserted != 0U)
-            {
-                delta_splice_out(timer);
-                timer->timer_status = TIMER_STATUS_IDLE;
-            }
-
-            HAL_EXIT_CRITICAL_SECTION();
-
-            return EDF_ERR;
-        }
-    }
-
-    HAL_EXIT_CRITICAL_SECTION();
+    hal_critical_exit(irq_key);
 
     return EDF_OK;
 }
@@ -147,7 +111,7 @@ edf_status_t timer_start(timer_t *timer)
  */
 edf_status_t timer_stop(timer_t *timer)
 {
-    edf_status_t ret = EDF_OK;
+    uint32_t irq_key;
 
     /* 参数检查 */
     if (timer == (timer_t*)NULL || 
@@ -156,7 +120,7 @@ edf_status_t timer_stop(timer_t *timer)
         return EDF_ERR;
     }
 
-    HAL_ENTER_CRITICAL_SECTION();
+    irq_key = hal_critical_enter();
 
     if (timer->timer_status == TIMER_STATUS_RUNNING)
     {
@@ -165,11 +129,6 @@ edf_status_t timer_stop(timer_t *timer)
 
         timer->timer_status = TIMER_STATUS_STOPPED;
         timer->delta_ticks = 0;
-
-        if (g_timer_list.head == (timer_t*)NULL)
-        {
-            ret = hw_timer_stop();
-        }
     }
     else if (timer->timer_status == TIMER_STATUS_EXPIRED)
     {
@@ -184,9 +143,9 @@ edf_status_t timer_stop(timer_t *timer)
 		   无需处理 */
 	}
 
-    HAL_EXIT_CRITICAL_SECTION();
+    hal_critical_exit(irq_key);
 
-    return ret;
+    return EDF_OK;
 }
 
 /**
@@ -194,6 +153,8 @@ edf_status_t timer_stop(timer_t *timer)
  */
 edf_status_t timer_set_mode(timer_t *timer, timer_mode_t timer_mode)
 {
+    uint32_t irq_key;
+
     /* 参数检查 */
     if (timer == (timer_t*)NULL || 
 		timer->inited == 0 || 
@@ -203,11 +164,11 @@ edf_status_t timer_set_mode(timer_t *timer, timer_mode_t timer_mode)
         return EDF_ERR;
     }
 
-    HAL_ENTER_CRITICAL_SECTION();
+    irq_key = hal_critical_enter();
 
     timer->timer_mode = timer_mode;
 
-    HAL_EXIT_CRITICAL_SECTION();
+    hal_critical_exit(irq_key);
 
     return EDF_OK;
 }
@@ -217,6 +178,8 @@ edf_status_t timer_set_mode(timer_t *timer, timer_mode_t timer_mode)
  */
 edf_status_t timer_set_reload(timer_t *timer, timer_tick_t timer_reload)
 {
+    uint32_t irq_key;
+
     /* 参数检查 */
     if (timer == (timer_t*)NULL || 
 		timer->inited == 0 || 
@@ -225,7 +188,7 @@ edf_status_t timer_set_reload(timer_t *timer, timer_tick_t timer_reload)
         return EDF_ERR;
     }
 
-    HAL_ENTER_CRITICAL_SECTION();
+    irq_key = hal_critical_enter();
 
     timer->timer_reload = timer_reload;
 
@@ -237,7 +200,7 @@ edf_status_t timer_set_reload(timer_t *timer, timer_tick_t timer_reload)
         delta_insert(timer);
     }
 
-    HAL_EXIT_CRITICAL_SECTION();
+    hal_critical_exit(irq_key);
 
     return EDF_OK;
 }
@@ -248,17 +211,18 @@ edf_status_t timer_set_reload(timer_t *timer, timer_tick_t timer_reload)
 timer_status_t timer_get_status(const timer_t *timer)
 {
     timer_status_t status;
+    uint32_t irq_key;
 
     if (timer == (const timer_t*)NULL || timer->inited == 0)
     {
         return TIMER_STATUS_IDLE;
     }
 
-    HAL_ENTER_CRITICAL_SECTION();
+    irq_key = hal_critical_enter();
 
     status = timer->timer_status;
 
-    HAL_EXIT_CRITICAL_SECTION();
+    hal_critical_exit(irq_key);
 
     return status;
 }
@@ -267,138 +231,75 @@ timer_status_t timer_get_status(const timer_t *timer)
  * @brief 定时器更新函数，应该在系统时钟中断服务程序中调用
  *
  * 处理流程：
- *   1. 递减头节点 delta_ticks
- *   2. 处理所有 delta_ticks==0 的到期定时器
- *   3. 无活动定时器时停止硬件节拍
+ *   1. 在临界区内将头节点 delta_ticks 递减一次
+ *   2. 循环处理所有 delta_ticks==0 的到期定时器：临界区内维护链表，临界区外执行回调与事件通知
  */
 void timer_update(void)
 {
     timer_t *head;
+    task_t *notify_task = (task_t*)NULL;
+    task_event_t notify_event = EVENT_NULL;
+    uint32_t irq_key;
 
-    HAL_ENTER_CRITICAL_SECTION();
-
-    if (g_timer_list.head != (timer_t*)NULL)
+    /* 1. 每个 tick 只对当前头节点递减一次 delta */
+    irq_key = hal_critical_enter();
+    if ((g_timer_list.head != (timer_t*)NULL) &&
+        (g_timer_list.head->delta_ticks > 0U))
     {
-        /* 1. 递减头节点 delta */
-        if (g_timer_list.head->delta_ticks > 0U)
+        g_timer_list.head->delta_ticks--;
+    }
+    hal_critical_exit(irq_key);
+
+    /* 2. 逐个处理本拍到期的定时器：锁内维护链表，锁外执行回调与通知 */
+	for (;;)
+    {
+        irq_key = hal_critical_enter();
+
+        head = g_timer_list.head;
+        if ((head == (timer_t*)NULL) ||
+            (head->timer_status != TIMER_STATUS_RUNNING) ||
+            (head->delta_ticks != 0U))
         {
-            g_timer_list.head->delta_ticks--;
+            hal_critical_exit(irq_key);
+            break;
         }
 
-        /* 2. 处理所有在同一节拍到期的定时器 */
-        while (g_timer_list.head != (timer_t*)NULL &&
-               g_timer_list.head->timer_status == TIMER_STATUS_RUNNING &&
-               g_timer_list.head->delta_ticks == 0)
+        notify_task  = head->notify_task;
+        notify_event = head->notify_event;
+
+        if ((head->timer_mode == TIMER_MODE_PERIODIC) &&
+            (head->timer_reload > 0U))
         {
-            head = g_timer_list.head;
+            /* 周期定时器：摘除后重新插入 */
+            delta_splice_out(head);
+            head->delta_ticks = head->timer_reload;
+            delta_insert(head);
+        }
+        else
+        {
+            /* 单次定时器，或周期定时器 reload 为 0（异常情况）：
+               摘除并置 EXPIRED，避免 delta_ticks 恒为 0 导致死循环 */
+            delta_splice_out(head);
+            head->timer_status = TIMER_STATUS_EXPIRED;
+        }
 
-            if ((head->timer_mode == TIMER_MODE_PERIODIC) &&
-                (head->timer_reload > 0U))
-            {
-                /* 周期定时器：摘除后重新插入 */
-                delta_splice_out(head);
-                head->timer_status = TIMER_STATUS_RUNNING;
-                head->delta_ticks = head->timer_reload;
-                delta_insert(head);
-            }
-            else
-            {
-                /* 单次定时器，或周期定时器 reload 为 0（异常情况）：
-            	   摘除并置 EXPIRED，避免 delta_ticks 恒为 0 导致死循环 */
-                delta_splice_out(head);
-                head->timer_status = TIMER_STATUS_EXPIRED;
-            }
+        hal_critical_exit(irq_key);
 
-            /* 实时动作，在中断上下文执行，必须简短 */
-            if (head->real_time_action != (fp_timer_action_func)NULL)
-            {
-                head->real_time_action(head);
-            }
+        /* 实时动作在临界区外执行（仍处于定时器中断上下文），务必简短 */
+        if (head->real_time_action != (fp_timer_action_func)NULL)
+        {
+            head->real_time_action(head);
+        }
 
-            /* 触发超时事件，延迟执行 */
-            task_set_event(head->notify_task, head->notify_event);
+        /* 回调中若显式调用 timer_stop() 停掉本定时器，不再发送本次超时事件 */
+        if (head->timer_status != TIMER_STATUS_STOPPED)
+        {
+            task_set_event(notify_task, notify_event);
         }
     }
-
-    /* 3. 无活动定时器则停止硬件，避免 ISR 空转 */
-    if ((g_timer_list.head == (timer_t*)NULL) &&
-        (g_timer_hw_active == TIMER_HW_ACTIVE))
-    {
-        hw_timer_stop();
-    }
-
-    HAL_EXIT_CRITICAL_SECTION();
 }
 
 /* Private functions --------------------------------------------------------*/
-
-/* 硬件定时器 */
-
-/**
- * @brief 初始化硬件定时器
- * @param tick_freq 系统时钟基准频率
- */
-static edf_status_t hw_timer_init(timer_tick_t tick_freq)
-{
-    if (tick_freq == 0)
-    {
-        return EDF_ERR;
-    }
-
-    if (g_timer_hw_inited != 0U)
-    {
-        return EDF_OK;
-    }
-
-    if (hal_timer_init(tick_freq) != EDF_OK)
-    {
-        return EDF_ERR;
-    }
-
-    g_timer_hw_inited = 1U;
-
-    return EDF_OK;
-}
-
-/**
- * @brief 启动硬件定时器
- */
-static edf_status_t hw_timer_start(void)
-{
-    if (g_timer_hw_active == TIMER_HW_ACTIVE)
-    {
-        return EDF_OK;
-    }
-
-    if (hal_timer_start() != EDF_OK)
-    {
-        return EDF_ERR;
-    }
-
-    g_timer_hw_active = TIMER_HW_ACTIVE;
-
-    return EDF_OK;
-}
-
-/**
- * @brief 停止硬件定时器
- */
-static edf_status_t hw_timer_stop(void)
-{
-    if (g_timer_hw_active == TIMER_HW_INACTIVE)
-    {
-        return EDF_OK;
-    }
-
-    if (hal_timer_stop() != EDF_OK)
-    {
-        return EDF_ERR;
-    }
-
-    g_timer_hw_active = TIMER_HW_INACTIVE;
-
-    return EDF_OK;
-}
 
 /**
  * @brief 将定时器追加到双向链表尾部

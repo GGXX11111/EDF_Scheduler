@@ -35,6 +35,7 @@ typedef enum task_priority
     TASK_PRIORITY_NORMAL    = 2,		// 正常优先级
     TASK_PRIORITY_LOW       = 3,		// 低优先级
     TASK_PRIORITY_LOWEST    = 4,		// 最低优先级
+	TASK_PRIORITY_MAX_COUNT,			// ! 必须放在最后
 } task_priority_t;
 
 /* 任务句柄类型 */
@@ -143,8 +144,7 @@ edf_status_t task_set_event(task_t *task, task_event_t event);
  * @return 成功返回EDF_OK，失败返回EDF_ERR，失败（EDF_ERR）时事件状态保持不变
  * @note 允许在中断上下文调用
  * @note 仅对尚未被调度器取走的事件有效。handler 执行期间，当前批次事件已由
- *       调度器快照取出，此时无法通过本接口取消；要丢弃事件，只需让 handler
- *       的返回值不包含对应事件位。
+ *       调度器快照取出，此时无法通过本接口取消。
  */
 edf_status_t task_clear_event(task_t *task, task_event_t event);
 
