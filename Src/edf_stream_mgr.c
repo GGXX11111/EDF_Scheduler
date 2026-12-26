@@ -95,6 +95,7 @@ edf_status_t stream_write(stream_t *stream,
     hal_size_t second_chunk;
     uint8_t notify = 0;
 	hal_size_t idx;
+    uint32_t irq_key;
 
     /* 参数检查 */
     if (stream == (stream_t *)NULL || 
@@ -114,7 +115,7 @@ edf_status_t stream_write(stream_t *stream,
 
     src = (const uint8_t *)data;
 
-    HAL_ENTER_CRITICAL_SECTION();
+    irq_key = hal_critical_enter();
 
     free_size = stream->capacity - stream->count;
 
@@ -155,7 +156,7 @@ edf_status_t stream_write(stream_t *stream,
         notify = 1;
     }
 
-    HAL_EXIT_CRITICAL_SECTION();
+    hal_critical_exit(irq_key);
 
     *written = len;
 
@@ -181,6 +182,7 @@ edf_status_t stream_read(stream_t *stream,
     hal_size_t first_chunk;
     hal_size_t second_chunk;
     hal_size_t idx;
+    uint32_t irq_key;
 
     /* 参数检查 */
     if (stream == (stream_t *)NULL || 
@@ -200,7 +202,7 @@ edf_status_t stream_read(stream_t *stream,
 
     dst = (uint8_t *)out;
 
-    HAL_ENTER_CRITICAL_SECTION();
+    irq_key = hal_critical_enter();
 
     /* 剩余数据不足：只读取已有部分，实际读取量由 readed 返回 */
     avail = stream->count;
@@ -239,7 +241,7 @@ edf_status_t stream_read(stream_t *stream,
         stream->count -= len;
     }
 
-    HAL_EXIT_CRITICAL_SECTION();
+    hal_critical_exit(irq_key);
 
     *readed = len;
 
@@ -253,6 +255,7 @@ const uint8_t *stream_get_read_ptr(stream_t *stream, hal_size_t *contig_len)
 {
     const uint8_t *ptr;
     hal_size_t first_chunk;
+    uint32_t irq_key;
 
     if (stream == (stream_t *)NULL || 
 		stream->inited == 0)
@@ -264,7 +267,7 @@ const uint8_t *stream_get_read_ptr(stream_t *stream, hal_size_t *contig_len)
         return (const uint8_t *)NULL;
     }
 
-    HAL_ENTER_CRITICAL_SECTION();
+    irq_key = hal_critical_enter();
 
     if (stream->count == 0)
     {
@@ -282,7 +285,7 @@ const uint8_t *stream_get_read_ptr(stream_t *stream, hal_size_t *contig_len)
         ptr = &stream->buffer[STREAM_IDX(stream, stream->head)];
     }
 
-    HAL_EXIT_CRITICAL_SECTION();
+    hal_critical_exit(irq_key);
 
     if (contig_len != (hal_size_t *)NULL)
     {
@@ -299,6 +302,7 @@ uint8_t *stream_get_write_ptr(stream_t *stream, hal_size_t *contig_len)
 {
     uint8_t *ptr;
     hal_size_t free_size;
+    uint32_t irq_key;
     hal_size_t first_chunk;
 
     if (stream == (stream_t *)NULL || 
@@ -311,7 +315,7 @@ uint8_t *stream_get_write_ptr(stream_t *stream, hal_size_t *contig_len)
         return (uint8_t *)NULL;
     }
 
-    HAL_ENTER_CRITICAL_SECTION();
+    irq_key = hal_critical_enter();
 
     free_size = stream->capacity - stream->count;
     if (free_size == 0)
@@ -330,7 +334,7 @@ uint8_t *stream_get_write_ptr(stream_t *stream, hal_size_t *contig_len)
         ptr = &stream->buffer[STREAM_IDX(stream, stream->tail)];
     }
 
-    HAL_EXIT_CRITICAL_SECTION();
+    hal_critical_exit(irq_key);
 
     if (contig_len != (hal_size_t *)NULL)
     {
@@ -346,6 +350,7 @@ uint8_t *stream_get_write_ptr(stream_t *stream, hal_size_t *contig_len)
 edf_status_t stream_advance_read(stream_t *stream, hal_size_t len)
 {
     hal_size_t avail;
+    uint32_t irq_key;
 
     if (stream == (stream_t *)NULL || 
 		stream->inited == 0)
@@ -353,7 +358,7 @@ edf_status_t stream_advance_read(stream_t *stream, hal_size_t len)
         return EDF_ERR;
     }
 
-    HAL_ENTER_CRITICAL_SECTION();
+    irq_key = hal_critical_enter();
 
     avail = stream->count;
     if (len > avail)
@@ -364,7 +369,7 @@ edf_status_t stream_advance_read(stream_t *stream, hal_size_t len)
     stream->head  += len;
     stream->count -= len;
 
-    HAL_EXIT_CRITICAL_SECTION();
+    hal_critical_exit(irq_key);
 
     return EDF_OK;
 }
@@ -377,6 +382,7 @@ edf_status_t stream_advance_write(stream_t *stream, hal_size_t len)
     hal_size_t free_size;
     uint8_t notify = 0;
     edf_status_t ret = EDF_OK;
+    uint32_t irq_key;
 
     if (stream == (stream_t *)NULL || 
 		stream->inited == 0)
@@ -384,7 +390,7 @@ edf_status_t stream_advance_write(stream_t *stream, hal_size_t len)
         return EDF_ERR;
     }
 
-    HAL_ENTER_CRITICAL_SECTION();
+    irq_key = hal_critical_enter();
 
     free_size = stream->capacity - stream->count;
 
@@ -402,7 +408,7 @@ edf_status_t stream_advance_write(stream_t *stream, hal_size_t len)
         notify = 1;
     }
 
-    HAL_EXIT_CRITICAL_SECTION();
+    hal_critical_exit(irq_key);
 
     /* 临界区外触发通知 */
     if (notify && stream->notify_task != (task_t *)NULL)
@@ -426,6 +432,7 @@ edf_status_t stream_peek(stream_t *stream,
     hal_size_t first_chunk;
     hal_size_t second_chunk;
 	hal_size_t idx;
+    uint32_t irq_key;
 
     if (stream == (stream_t *)NULL || 
 		stream->inited == 0 || 
@@ -443,7 +450,7 @@ edf_status_t stream_peek(stream_t *stream,
 
     dst = (uint8_t *)out;
 
-    HAL_ENTER_CRITICAL_SECTION();
+    irq_key = hal_critical_enter();
 
     avail = stream->count;
     if (len > avail)
@@ -478,7 +485,7 @@ edf_status_t stream_peek(stream_t *stream,
         }
     }
 
-    HAL_EXIT_CRITICAL_SECTION();
+    hal_critical_exit(irq_key);
 
     *peeked = len;
 
@@ -491,6 +498,7 @@ edf_status_t stream_peek(stream_t *stream,
 hal_size_t stream_get_used(stream_t *stream)
 {
 	hal_size_t used;
+    uint32_t irq_key;
 
     if (stream == (stream_t *)NULL || 
 		stream->inited == 0)
@@ -498,11 +506,11 @@ hal_size_t stream_get_used(stream_t *stream)
         return 0;
     }
 
-	HAL_ENTER_CRITICAL_SECTION();
+	irq_key = hal_critical_enter();
 
 	used = stream->count;
 
-	HAL_EXIT_CRITICAL_SECTION();
+	hal_critical_exit(irq_key);
 
     return used;
 }
@@ -513,6 +521,7 @@ hal_size_t stream_get_used(stream_t *stream)
 hal_size_t stream_get_free(stream_t *stream)
 {
     hal_size_t free_size;
+    uint32_t irq_key;
 
     if (stream == (stream_t *)NULL || 
 		stream->inited == 0)
@@ -520,11 +529,11 @@ hal_size_t stream_get_free(stream_t *stream)
         return 0;
     }
 
-    HAL_ENTER_CRITICAL_SECTION();
+    irq_key = hal_critical_enter();
 
     free_size = stream->capacity - stream->count;
 
-    HAL_EXIT_CRITICAL_SECTION();
+    hal_critical_exit(irq_key);
 
     return free_size;
 }
@@ -534,19 +543,21 @@ hal_size_t stream_get_free(stream_t *stream)
  */
 edf_status_t stream_flush(stream_t *stream)
 {
+    uint32_t irq_key;
+
     if (stream == (stream_t *)NULL || 
 		stream->inited == 0)
     {
         return EDF_ERR;
     }
 
-    HAL_ENTER_CRITICAL_SECTION();
+    irq_key = hal_critical_enter();
 
     stream->head  = 0;
     stream->tail  = 0;
     stream->count = 0;
 
-    HAL_EXIT_CRITICAL_SECTION();
+    hal_critical_exit(irq_key);
 
     return EDF_OK;
 }

@@ -27,7 +27,6 @@ typedef struct priority_ready_queue
 static volatile uint8_t g_priority_bitmap;
 
 /* 每个优先级一个就绪子队列 */
-#define TASK_PRIORITY_MAX_COUNT		(TASK_PRIORITY_LOWEST + 1)	// 优先级数量
 static priority_ready_queue_t g_ready_table[TASK_PRIORITY_MAX_COUNT] = {0};
 
 /* 当前运行任务指针 */
@@ -91,6 +90,8 @@ task_t *task_init(task_t *task,
  */
 edf_status_t task_set_event(task_t *task, task_event_t event)
 {
+    uint32_t irq_key;
+
     /* 参数检查 */
     if (task == (task_t*)NULL || 
 		task->inited == 0)
@@ -103,7 +104,7 @@ edf_status_t task_set_event(task_t *task, task_event_t event)
         return EDF_OK;
     }
 
-    HAL_ENTER_CRITICAL_SECTION();
+    irq_key = hal_critical_enter();
 
     /* 设置任务事件标志 */
     task->task_event |= event;
@@ -116,7 +117,7 @@ edf_status_t task_set_event(task_t *task, task_event_t event)
         add_to_ready_list(task);
     }
 
-    HAL_EXIT_CRITICAL_SECTION();
+    hal_critical_exit(irq_key);
 
     return EDF_OK;
 }
@@ -126,6 +127,8 @@ edf_status_t task_set_event(task_t *task, task_event_t event)
  */
 edf_status_t task_clear_event(task_t *task, task_event_t event)
 {
+    uint32_t irq_key;
+
     /* 参数检查 */
     if (task == (task_t*)NULL || 
 		task->inited == 0)
@@ -138,7 +141,7 @@ edf_status_t task_clear_event(task_t *task, task_event_t event)
         return EDF_OK;
     }
 
-    HAL_ENTER_CRITICAL_SECTION();
+    irq_key = hal_critical_enter();
 
 	/* 清除任务事件标志 */
     task->task_event &= ~event;
@@ -151,7 +154,7 @@ edf_status_t task_clear_event(task_t *task, task_event_t event)
         remove_from_ready_list(task);
     }
 
-    HAL_EXIT_CRITICAL_SECTION();
+    hal_critical_exit(irq_key);
 
     return EDF_OK;
 }
@@ -162,6 +165,7 @@ edf_status_t task_clear_event(task_t *task, task_event_t event)
 edf_bool_t task_check_event(const task_t *task, task_event_t event)
 {
     edf_bool_t ret;
+    uint32_t irq_key;
 
     if (task == (const task_t*)NULL || 
 		task->inited == 0 || 
@@ -170,11 +174,11 @@ edf_bool_t task_check_event(const task_t *task, task_event_t event)
         return EDF_FALSE;
     }
 
-    HAL_ENTER_CRITICAL_SECTION();
+    irq_key = hal_critical_enter();
 
     ret = ((task->task_event & event) != EVENT_NULL) ? EDF_TRUE : EDF_FALSE;
 
-    HAL_EXIT_CRITICAL_SECTION();
+    hal_critical_exit(irq_key);
 
     return ret;
 }
@@ -188,12 +192,13 @@ void task_scheduler_start(void)
     task_t *current_task;
     task_event_t task_event;
     task_event_t ret_event;
+    uint32_t irq_key;
 
-    while (1)
+    for (;;)
     {
         task_event = EVENT_NULL;
 
-        HAL_ENTER_CRITICAL_SECTION();
+        irq_key = hal_critical_enter();
 
         current_task = get_next_active_task();
 
@@ -208,7 +213,7 @@ void task_scheduler_start(void)
             g_current_task = current_task;
         }
 
-        HAL_EXIT_CRITICAL_SECTION();
+        hal_critical_exit(irq_key);
 
         if (task_event != EVENT_NULL)
         {
@@ -216,7 +221,7 @@ void task_scheduler_start(void)
                                                         task_event,
                                                         current_task->task_data);
 
-            HAL_ENTER_CRITICAL_SECTION();
+            irq_key = hal_critical_enter();
 
             g_current_task = (task_t*)NULL;
             current_task->task_event |= ret_event;
@@ -226,7 +231,7 @@ void task_scheduler_start(void)
                 add_to_ready_list(current_task);
             }
 
-            HAL_EXIT_CRITICAL_SECTION();
+            hal_critical_exit(irq_key);
         }
         else
         {

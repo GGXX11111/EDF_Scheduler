@@ -1,7 +1,7 @@
 /**
  ******************************************************************************
  * @file    edf_base.c
- * @brief   框架基础实现：临界区计数器与硬件定时器移植层
+ * @brief   框架基础：临界区、时基、空闲任务钩子实现
  ******************************************************************************
  */
 
@@ -23,11 +23,8 @@
 
 /* Exported variables --------------------------------------------------------*/
 
-/* 临界区嵌套计数器 */
-volatile hal_size_t g_critical_count = 0;
-
-/* 中断状态保存 */
-volatile uint32_t g_critical_saved_primask = 0;
+/* 全局节拍计数 */
+volatile uint32_t g_hal_sys_tick = 0;
 
 /* Exported functions --------------------------------------------------------*/
 
@@ -43,6 +40,16 @@ extern void timer_update(void);
 edf_status_t hal_timer_init(uint32_t tick_freq)
 {
 	(void)tick_freq;
+	return EDF_OK;
+}
+
+/**
+ * @brief 硬件定时器退初始化
+ * @return 成功返回EDF_OK，失败返回EDF_ERR
+ * @note 更换 MCU 时需重写此函数
+ */
+edf_status_t hal_timer_deinit(void)
+{
 	return EDF_OK;
 }
 
@@ -72,7 +79,26 @@ edf_status_t hal_timer_stop(void)
  */
 void hal_timer_isr(void)
 {
+    g_hal_sys_tick++;
     timer_update();
+}
+
+/**
+ * @brief 初始化并启动硬件节拍定时器
+ */
+edf_status_t edf_base_init(void)
+{
+    if (hal_timer_init(EDF_TICK_FREQ_HZ) != EDF_OK)
+    {
+        return EDF_ERR;
+    }
+
+    if (hal_timer_start() != EDF_OK)
+    {
+        return EDF_ERR;
+    }
+
+    return EDF_OK;
 }
 
 /* Private functions --------------------------------------------------------*/

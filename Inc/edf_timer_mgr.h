@@ -51,9 +51,10 @@ typedef enum timer_status
 typedef struct timer_blk timer_t;
 
 /**
- * @brief 定时器到期实时动作
- * @note 在定时器中断上下文中执行，动作务必简短：
- *       禁止阻塞、禁止耗时循环、禁止调用非中断安全的接口
+ * @brief 定时器到期实时动作（可选回调）
+ * @note 在定时器中断上下文、临界区外执行，用于极短的中断级实时动作
+ * @note 禁止阻塞、禁止耗时循环、禁止调用非中断安全的接口
+ * @note 若在其中调用 timer_stop() 停掉本定时器，本次将不再触发 notify_event 事件通知
  */
 typedef void (*fp_timer_action_func)(timer_t *timer);
 
@@ -72,7 +73,7 @@ struct timer_blk
     volatile timer_tick_t delta_ticks;      // 距离前一个定时器到期的剩余节拍数（Delta List）
     task_t *notify_task;                    // 超时时通知的任务
     task_event_t notify_event;              // 超时时触发的事件标志
-    fp_timer_action_func real_time_action;  // 到期实时动作（中断上下文，务必简短）
+    fp_timer_action_func real_time_action;  // 到期实时动作（可选，置 NULL 时不执行）
 };
 
 /* Exported defines ----------------------------------------------------------*/
@@ -103,12 +104,12 @@ struct timer_blk
  * @param timer_reload 		定时周期（系统节拍数，不能为0）
  * @param notify_task  		超时时通知的任务句柄，可为NULL
  * @param notify_event 		超时时触发的事件标志，仅在 notify_task 不为NULL时有效
- * @param real_time_action 	到期实时动作，可为NULL
+ * @param real_time_action 	到期实时动作回调，可为NULL（不需要中断内动作时置NULL）
  * @return 成功返回 timer，参数无效或重复初始化返回NULL
  * @note 初始化后处于 IDLE 状态，需调用 timer_start() 启动
  * @note 初始化后长期存在，没有对应的销毁接口
- * @note real_time_action 在中断上下文中执行，动作务必简短：
- *       禁止阻塞、禁止耗时循环、禁止调用非中断安全的接口
+ * @note real_time_action 在定时器中断上下文、临界区外执行，动作务必极短（禁止阻塞、耗时循环）；
+ *       事件通知 notify_event 延迟到任务 handler 中处理
  * @note 禁止在中断上下文调用
  */
 timer_t *timer_init(timer_t *timer,
@@ -124,8 +125,6 @@ timer_t *timer_init(timer_t *timer,
  * @return 成功返回EDF_OK，失败返回EDF_ERR
  * @note 已运行的定时器不会重复启动
  * @note 允许在中断上下文调用
- * @note 首次调用会在临界区内调用 hal_timer_init() 初始化硬件定时器，
- * 		 因此要求其必须简短、不得阻塞
  */
 edf_status_t timer_start(timer_t *timer);
 
@@ -173,8 +172,8 @@ timer_status_t timer_get_status(const timer_t *timer);
  * @brief 更新所有软件定时器
  * @note 此函数需要由 hal_timer_isr() 调用，用户不应直接调用
  * @note 必须在中断上下文调用
- * @note 全程在临界区内执行：关中断时长为 O(当拍到期定时器数)，包括set event 和 
- * 		 real_time_action 两个部分，因此要求 real_time_action 必须简短、不得阻塞
+ * @note 链表维护在临界区内完成，real_time_action 回调与 task_set_event() 均在临界区外执行
+ * @note 每个到期节点依次先执行回调、再发送事件通知（回调内停掉本定时器则跳过事件通知）
  */
 void timer_update(void);
 

@@ -73,6 +73,7 @@ edf_status_t msg_queue_send(msg_queue_t *queue, const void *data)
 {
     msg_len_t i;
     hal_size_t base;
+    uint32_t irq_key;
 
     /* 参数检查 */
     if (queue == (msg_queue_t*)NULL || 
@@ -82,12 +83,12 @@ edf_status_t msg_queue_send(msg_queue_t *queue, const void *data)
         return EDF_ERR;
     }
 
-    HAL_ENTER_CRITICAL_SECTION();
+    irq_key = hal_critical_enter();
 
     /* 队列满 */
     if (queue->count >= queue->capacity)
     {
-        HAL_EXIT_CRITICAL_SECTION();
+        hal_critical_exit(irq_key);
 
         return EDF_ERR;
     }
@@ -103,7 +104,7 @@ edf_status_t msg_queue_send(msg_queue_t *queue, const void *data)
     queue->tail = ((queue->tail + 1U) & (queue->capacity - 1U));
     queue->count++;
 
-    HAL_EXIT_CRITICAL_SECTION();
+    hal_critical_exit(irq_key);
 
     /* 触发绑定任务的消息事件 */
     if (queue->notify_task != (task_t*)NULL)
@@ -121,6 +122,7 @@ edf_status_t msg_queue_recv(msg_queue_t *queue, void *out)
 {
     msg_len_t i;
     hal_size_t base;
+    uint32_t irq_key;
 
     /* 参数检查 */
     if (queue == (msg_queue_t*)NULL || 
@@ -130,12 +132,12 @@ edf_status_t msg_queue_recv(msg_queue_t *queue, void *out)
         return EDF_ERR;
     }
 
-    HAL_ENTER_CRITICAL_SECTION();
+    irq_key = hal_critical_enter();
 
     /* 队列空 */
     if (queue->count == 0)
     {
-        HAL_EXIT_CRITICAL_SECTION();
+        hal_critical_exit(irq_key);
 
         return EDF_ERR;
     }
@@ -151,7 +153,7 @@ edf_status_t msg_queue_recv(msg_queue_t *queue, void *out)
     queue->head = ((queue->head + 1U) & (queue->capacity - 1U));
     queue->count--;
 
-    HAL_EXIT_CRITICAL_SECTION();
+    hal_critical_exit(irq_key);
 
     return EDF_OK;
 }
@@ -163,6 +165,7 @@ edf_status_t msg_queue_peek(msg_queue_t *queue, void *out)
 {
     msg_len_t i;
     hal_size_t base;
+    uint32_t irq_key;
 
     if (queue == (msg_queue_t*)NULL || 
 		queue->inited == 0 || 
@@ -171,12 +174,12 @@ edf_status_t msg_queue_peek(msg_queue_t *queue, void *out)
         return EDF_ERR;
     }
 
-    HAL_ENTER_CRITICAL_SECTION();
+    irq_key = hal_critical_enter();
 
     /* 队列空 */
     if (queue->count == 0)
     {
-        HAL_EXIT_CRITICAL_SECTION();
+        hal_critical_exit(irq_key);
 
         return EDF_ERR;
     }
@@ -188,7 +191,7 @@ edf_status_t msg_queue_peek(msg_queue_t *queue, void *out)
         ((uint8_t*)out)[i] = queue->buffer[base + i];
     }
 
-    HAL_EXIT_CRITICAL_SECTION();
+    hal_critical_exit(irq_key);
 
     return EDF_OK;
 }
@@ -199,6 +202,7 @@ edf_status_t msg_queue_peek(msg_queue_t *queue, void *out)
 msg_count_t msg_queue_get_count(msg_queue_t *queue)
 {
 	msg_count_t count;
+    uint32_t irq_key;
 
     if (queue == (msg_queue_t*)NULL || 
 		queue->inited == 0)
@@ -206,11 +210,11 @@ msg_count_t msg_queue_get_count(msg_queue_t *queue)
         return 0;
     }
 
-	HAL_ENTER_CRITICAL_SECTION();
+	irq_key = hal_critical_enter();
 
 	count = queue->count;
 
-	HAL_EXIT_CRITICAL_SECTION();
+	hal_critical_exit(irq_key);
 
     return count;
 }
@@ -221,6 +225,7 @@ msg_count_t msg_queue_get_count(msg_queue_t *queue)
 msg_count_t msg_queue_get_free(msg_queue_t *queue)
 {
     msg_count_t free_count;
+    uint32_t irq_key;
 
     if (queue == (msg_queue_t*)NULL || 
 		queue->inited == 0)
@@ -228,11 +233,11 @@ msg_count_t msg_queue_get_free(msg_queue_t *queue)
         return 0;
     }
 
-    HAL_ENTER_CRITICAL_SECTION();
+    irq_key = hal_critical_enter();
 
     free_count = (msg_count_t)(queue->capacity - queue->count);
 
-    HAL_EXIT_CRITICAL_SECTION();
+    hal_critical_exit(irq_key);
 
     return free_count;
 }
@@ -242,19 +247,21 @@ msg_count_t msg_queue_get_free(msg_queue_t *queue)
  */
 edf_status_t msg_queue_flush(msg_queue_t *queue)
 {
+    uint32_t irq_key;
+
     if (queue == (msg_queue_t*)NULL || 
 		queue->inited == 0)
     {
         return EDF_ERR;
     }
 
-    HAL_ENTER_CRITICAL_SECTION();
+    irq_key = hal_critical_enter();
 
     queue->head  = 0;
 	queue->tail  = 0;
     queue->count = 0;
 
-    HAL_EXIT_CRITICAL_SECTION();
+    hal_critical_exit(irq_key);
 
     return EDF_OK;
 }

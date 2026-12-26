@@ -58,6 +58,8 @@ static task_event_t app_handler(task_t *task, task_event_t event, void *data)
 
 int main(void)
 {
+    edf_base_init();
+
     task_init(&task_app, app_init, app_handler, TASK_PRIORITY_NORMAL, NULL);
     stream_init(&stream_rx, g_rx_buf, sizeof(g_rx_buf), &task_app, EVT_UART_RX);
 
@@ -135,71 +137,47 @@ void USART1_IRQHandler(void)
 
 ## 移植
 
-**1. 临界区**：`edf_base.h` 中的宏默认都是空实现，需替换为真实实现（Cortex-M 示例，三种任选其一）。
+**1. 临界区**：框架通过 `hal_critical_enter()` / `hal_critical_exit(key)` 进出临界区。
 
-| 方式 | 屏蔽级别 | 屏蔽范围 |
-| --- | --- | --- |
-| 保存 / 恢复 PRIMASK | PRIMASK | 所有可屏蔽中断 |
-| 嵌套计数 + 开关中断 | PRIMASK | 所有可屏蔽中断 |
-| 保存 / 恢复 BASEPRI | BASEPRI | 仅优先级数值 ≥ 阈值的中断 |
+**必须移植**：`edf_base.h` 默认是 `static inline` **空实现**（`enter` 返回 `0U`、`exit` 无操作），不提供保护且漏移植不会报错。需要用户实现这部分内容。
 
-方式一：保存 / 恢复 PRIMASK
+参考实现：保存 / 恢复 PRIMASK（屏蔽所有可屏蔽中断）：
 
 ```c
-#define HAL_ENTER_CRITICAL_SECTION()    uint32_t __pm = __get_PRIMASK(); __disable_irq()
-#define HAL_EXIT_CRITICAL_SECTION()     __set_PRIMASK(__pm)
-```
-
-方式二：嵌套计数 + 开关中断
-
-```c
-#define HAL_DISABLE_INTERRUPTS()    __disable_irq()
-#define HAL_ENABLE_INTERRUPTS()     __enable_irq()
-
-#define HAL_ENTER_CRITICAL_SECTION()                                    \
-    do {                                                                \
-        if (g_critical_count == 0U) { HAL_DISABLE_INTERRUPTS(); }       \
-        g_critical_count++;                                             \
-    } while (0)
-
-#define HAL_EXIT_CRITICAL_SECTION()                                     \
-    do {                                                                \
-        if (g_critical_count > 0U) {                                    \
-            g_critical_count--;                                         \
-            if (g_critical_count == 0U) { HAL_ENABLE_INTERRUPTS(); }    \
-        }                                                               \
-    } while (0)
-```
-
-方式三：保存 / 恢复 BASEPRI
-
-```c
-#define EDF_SYSCALL_PRIO    (5U)    /* 优先级数值 >= 5 的中断才会被临界区屏蔽 */
-
-#define HAL_ENTER_CRITICAL_SECTION()                                    \
-    uint32_t __bpm = __get_BASEPRI();                                   \
-    __set_BASEPRI(EDF_SYSCALL_PRIO << (8U - __NVIC_PRIO_BITS))
-
-#define HAL_EXIT_CRITICAL_SECTION()     __set_BASEPRI(__bpm)
-```
-
-选择 BASEPRI 时，所有调用框架 API 的中断（含定时器 ISR）优先级数值必须 ≥ `EDF_SYSCALL_PRIO`，且优先级高于阈值的中断不得访问框架数据。
-
-三种方式都必须支持嵌套。
-
-**2. 硬件定时器**：在 `Src/edf_base.c` 实现 `hal_timer_init/start/stop`，中断入口：
-
-```c
-void hal_timer_isr(void)
+static inline uint32_t hal_critical_enter(void)
 {
-    hal_timer_clear_irq_flag();
-    timer_update();
+    uint32_t key = __get_PRIMASK();
+    __disable_irq();
+    return key;
+}
+
+static inline void hal_critical_exit(uint32_t key)
+{
+    __set_PRIMASK(key);
 }
 ```
 
-当前 `edf_base.c` 中这四个函数均为空实现，联调前必须补全。
+也可用 BASEPRI 替代 PRIMASK（`enter` 改为 `__get_BASEPRI()` + `__set_BASEPRI(阈值 << (8U - __NVIC_PRIO_BITS))`，`exit` 改为 `__set_BASEPRI(key)`），只屏蔽优先级数值 ≥ 阈值的中断；此时调用框架 API 的中断优先级数值必须 ≥ 阈值，更高优先级中断不得访问框架数据。不建议「退出时直接 `__enable_irq()`」的开关中断/计数写法，容易把原本已关闭的中断误打开。
+
+使用注意：
+- 用户自己加锁时用局部变量保存返回值，提前 `return` 前先调 `hal_critical_exit(key)`，如 `uint32_t key = hal_critical_enter(); ... hal_critical_exit(key);`。嵌套时内外层用不同变量名；同一函数内不重叠的多段临界区可复用同一变量。
+
+**2. 硬件定时器**：在 `Src/edf_base.c` 实现 `hal_timer_init/start/stop`。
+`hal_timer_isr()` 已由框架实现（递增 `g_hal_sys_tick` 并调用 `timer_update()`），移植时在硬件定时器中断入口调用它：
+
+```c
+void TIMx_IRQHandler(void)
+{
+    hal_timer_clear_irq_flag();
+    hal_timer_isr();
+}
+```
+
+`edf_base_init()` 会调用 `hal_timer_init(EDF_TICK_FREQ_HZ)` 与 `hal_timer_start()`，必须在 `task_scheduler_start()` 之前调用；否则 `g_hal_sys_tick` 不递增，所有软件定时器都不会到期。
 
 **3. 配置宏**：`EDF_TICK_FREQ_HZ`（默认 1000）、`EDF_IDLE_HOOK()`（无就绪任务时调用，可放低功耗）。
+
+**4. 节拍计数**：`g_hal_sys_tick` 由 `hal_timer_isr()` 每个节拍递增；`EDF_TICK_GET()` 读取当前值，`EDF_TICK_DIFF(now, old)` 计算差值（自动处理 32 位回绕）。
 
 ## 注意
 
@@ -209,7 +187,7 @@ void hal_timer_isr(void)
 4. 控制块必须零初始化，用 `TASK_DEFINE` / `TIMER_DEFINE` / `MSGQ_DEFINE` / `STREAM_DEFINE` / `FSM_DEFINE`。
 5. 控制块创建后长期存在，没有销毁接口。
 6. 定时器 tick 为相对递减：关中断超过一个 tick 周期会丢 tick 且不会自愈，需控制临界区时长。
-7. 定时器到期**只置位绑定任务的事件**，不执行回调。`TIMER_MS()` / `TIMER_SEC()` 换算 tick。单次定时器到期后停在 `EXPIRED`，需 `timer_start()` 复用；`notify_task` 为 `NULL` 时到期无任何通知。
+7. 软件定时器到期先在临界区内维护链表，再在临界区外依次执行 `real_time_action`（若有，定时器中断上下文、中断开启，须极短、禁止阻塞）和 `task_set_event()` 置位事件；回调内调用 `timer_stop()` 停掉本定时器则不发事件。不需要中断内回调时可将 `real_time_action` 置 `NULL`；`notify_task` 为 `NULL` 时不发送事件。单次定时器到期后停在 `EXPIRED`，需 `timer_start()` 复用。`TIMER_MS()` / `TIMER_SEC()` 用于换算 tick。
 8. `task_init` 内部会立即执行 `init_func`，此时其余组件尚未初始化，`init_func` 里不能假设它们已就绪。需要绑定任务句柄的组件（stream / msg_queue / timer / fsm）可以在 `init_func` 内初始化（那里 `task` 参数已可用），也可以在 `task_init()` 返回后于 `main` 里按序初始化。
 9. `fsm_init` 只设置 `current_state`，不执行任何转移动作；需要上电初始化动作时，在 `fsm_init()` 之后自行调用。
 10. `fsm_dispatch()` 允许在中断中调用，但此时转移动作必须中断安全：不得阻塞、不得长时间循环、不得调用 `*_init`。建议中断侧只做状态迁移，耗时处理通过 `task_set_event()` 抛给任务。
