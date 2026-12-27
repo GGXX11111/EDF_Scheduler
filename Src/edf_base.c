@@ -8,6 +8,7 @@
 /* Includes ------------------------------------------------------------------*/
 
 #include "edf_base.h"
+#include "cubemx.h"
 
 /* Private constants ---------------------------------------------------------*/
 
@@ -35,42 +36,75 @@ extern void timer_update(void);
  * @brief 硬件定时器初始化
  * @param tick_freq 系统时钟基准频率（Hz），如1000表示1ms时钟基准
  * @return 成功返回EDF_OK，失败返回EDF_ERR
- * @note 更换 MCU 时需重写此函数
+ * @note STM32G0 移植：使用 SysTick 作为系统时基
  */
 edf_status_t hal_timer_init(uint32_t tick_freq)
 {
-	(void)tick_freq;
-	return EDF_ERR;
+    uint32_t load_value;
+
+    if (tick_freq == 0U)
+    {
+        return EDF_ERR;
+    }
+
+    /* 计算重装载值 */
+    load_value = SystemCoreClock / tick_freq;
+    if (load_value == 0U || load_value > 0x00FFFFFFUL)
+    {
+        return EDF_ERR;  /* 频率不合法或超出 SysTick 24 位计数范围 */
+    }
+
+    /* 配置 SysTick NVIC 优先级 */
+    HAL_NVIC_SetPriority(SysTick_IRQn, 3, 0);
+
+    /* 配置 SysTick */
+    SysTick->LOAD = load_value - 1U;              /* 设置重装载值 */
+    SysTick->VAL  = 0U;                           /* 清空当前计数器 */
+    SysTick->CTRL = SysTick_CTRL_CLKSOURCE_Msk    /* 使用处理器时钟 */
+                  | SysTick_CTRL_TICKINT_Msk;     /* 使能中断（暂不启动计数） */
+
+    return EDF_OK;
 }
 
 /**
  * @brief 硬件定时器退初始化
  * @return 成功返回EDF_OK，失败返回EDF_ERR
- * @note 更换 MCU 时需重写此函数
+ * @note STM32G0 移植：禁用 SysTick 并清空寄存器
  */
 edf_status_t hal_timer_deinit(void)
 {
-	return EDF_OK;
+    /* 禁用 SysTick 计数器 */
+    SysTick->CTRL &= ~SysTick_CTRL_ENABLE_Msk;
+    SysTick->LOAD = 0U;
+    SysTick->VAL  = 0U;
+
+    return EDF_OK;
 }
 
 /**
  * @brief 硬件定时器启动
  * @return 成功返回EDF_OK，失败返回EDF_ERR
- * @note 更换 MCU 时需重写此函数
+ * @note STM32G0 移植：使能 SysTick 计数器
  */
 edf_status_t hal_timer_start(void)
 {
-	return EDF_ERR;
+    /* 使能 SysTick 计数器 */
+    SysTick->CTRL |= SysTick_CTRL_ENABLE_Msk;
+
+    return EDF_OK;
 }
 
 /**
  * @brief 硬件定时器停止
- * @return EDF_OK
- * @note 更换 MCU 时需重写此函数
+ * @return 成功返回EDF_OK，失败返回EDF_ERR
+ * @note STM32G0 移植：禁用 SysTick 计数器
  */
 edf_status_t hal_timer_stop(void)
 {
-	return EDF_OK;
+    /* 禁用 SysTick 计数器 */
+    SysTick->CTRL &= ~SysTick_CTRL_ENABLE_Msk;
+
+    return EDF_OK;
 }
 
 /**
@@ -102,3 +136,12 @@ edf_status_t edf_base_init(void)
 }
 
 /* Private functions --------------------------------------------------------*/
+
+/**
+ * @brief SysTick 中断处理函数
+ * @note 与中断向量表中的 SysTick_Handler 对应
+ */
+void SysTick_Handler(void)
+{
+    hal_timer_isr();
+}

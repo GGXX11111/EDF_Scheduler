@@ -18,6 +18,9 @@ extern "C" {
 #include <stdbool.h>
 #include <stddef.h>
 
+/* 当前移植层（STM32G0）依赖的 CMSIS / HAL 头 */
+#include "stm32g0xx.h"
+
 /* Exported constants --------------------------------------------------------*/
 
 /* 系统时基节拍频率 */
@@ -58,21 +61,23 @@ typedef enum edf_bool
 /**
  * @brief 进入临界区
  * @note 返回进入前保存的中断状态字 key
- * @note 默认空实现，无临界保护，需要用户实现
+ * @note STM32G0 移植：保存/恢复 PRIMASK（屏蔽全部可屏蔽中断）
  */
 static inline uint32_t hal_critical_enter(void)
 {
-    return 0U;
+    uint32_t key = __get_PRIMASK();
+    __disable_irq();
+    return key;
 }
 
 /**
  * @brief 退出临界区
  * @note 恢复进入临界区前保存的中断状态字 key
- * @note 默认空实现，无临界保护，需要用户实现
+ * @note STM32G0 移植：保存/恢复 PRIMASK（屏蔽全部可屏蔽中断）
  */
 static inline void hal_critical_exit(uint32_t key)
 {
-    (void)key;
+    __set_PRIMASK(key);
 }
 
 /* 原子操作 */
@@ -95,9 +100,9 @@ static inline void hal_critical_exit(uint32_t key)
 	#define ATOMIC_AND(ptr, val)             	do { uint32_t _irq_key = hal_critical_enter(); *(ptr) &= (val); hal_critical_exit(_irq_key); } while (0)
 #endif
 
-/* 空闲任务钩子 */
+/* 空闲任务钩子：无就绪任务时进入低功耗等待 */
 #ifndef EDF_IDLE_HOOK
-    #define EDF_IDLE_HOOK()                     do { } while (0)
+    #define EDF_IDLE_HOOK()                     __WFI()
 #endif
 
 /* 获取全局节拍计数 */
