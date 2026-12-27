@@ -1,7 +1,7 @@
 /**
  ******************************************************************************
  * @file    edf_base.c
- * @brief   框架基础：临界区、时基、空闲任务钩子实现
+ * @brief   框架基础实现：全局时基计数与硬件定时器移植层
  ******************************************************************************
  */
 
@@ -40,7 +40,7 @@ extern void timer_update(void);
 edf_status_t hal_timer_init(uint32_t tick_freq)
 {
 	(void)tick_freq;
-	return EDF_OK;
+	return EDF_ERR;
 }
 
 /**
@@ -55,12 +55,12 @@ edf_status_t hal_timer_deinit(void)
 
 /**
  * @brief 硬件定时器启动
- * @return EDF_OK
+ * @return 成功返回EDF_OK，失败返回EDF_ERR
  * @note 更换 MCU 时需重写此函数
  */
 edf_status_t hal_timer_start(void)
 {
-	return EDF_OK;
+	return EDF_ERR;
 }
 
 /**

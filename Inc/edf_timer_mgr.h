@@ -24,13 +24,6 @@ extern "C" {
 /* 定时器相关类型 */
 typedef uint32_t	timer_tick_t;       // 时钟节拍类型
 
-/* 硬件定时器状态 */
-typedef enum timer_hw_state
-{
-    TIMER_HW_INACTIVE       = 0x00, 	// 未激活
-    TIMER_HW_ACTIVE         = 0x01,  	// 已激活
-} timer_hw_state_t;
-
 /* 软件定时器模式 */
 typedef enum timer_mode
 {

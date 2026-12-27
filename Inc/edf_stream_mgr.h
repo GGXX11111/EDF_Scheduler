@@ -104,6 +104,8 @@ edf_status_t stream_read(stream_t *stream,
  * @return 连续可写区域起始指针；字节流已满或参数无效返回 NULL
  * @note 当剩余空间跨越 buffer 末尾时，仅返回 tail 到 buffer 末尾的一段
  * @note 若需要写入 wrap 之后的空间，请先 stream_advance_write()，再调用本函数
+ * @note 零拷贝写须写端单一写者独占（固定一个 DMA 流程或一个 ISR），不可与 stream_write() 并发混用
+ * @note 提交前写入的数据对读者不可见，实际写入/DMA 长度不得超过 *contig_len
  * @note 允许在中断上下文调用
  */
 uint8_t *stream_get_write_ptr(stream_t *stream, hal_size_t *contig_len);
@@ -114,6 +116,7 @@ uint8_t *stream_get_write_ptr(stream_t *stream, hal_size_t *contig_len);
  * @param contig_len 连续可读字节数（输出），字节流为空时为 0
  * @return 连续可读区域起始指针；字节流为空或参数无效返回 NULL
  * @note 当数据跨越 buffer 末尾时，仅返回 head 到 buffer 末尾的一段
+ * @note 返回指针指向内部缓冲区，调用 stream_advance_read() / stream_flush() 后即失效，不得继续使用
  * @note 若需要读取 wrap 之后的数据，请先 stream_advance_read()，再调用本函数
  * @note 允许在中断上下文调用
  */
@@ -136,7 +139,7 @@ edf_status_t stream_advance_write(stream_t *stream, hal_size_t len);
  * @param stream 字节流句柄
  * @param len    请求推进字节数
  * @return 成功返回EDF_OK，失败返回EDF_ERR
- * @note len 大于已用字节数时仅推进到 head == tail，相当于清空，返回 EDF_OK
+ * @note len 大于已用字节数时仅推进到读完当前所有字节（count 减为 0），返回 EDF_OK
  * @note 配合 stream_get_read_ptr() 使用
  * @note 允许在中断上下文调用
  */

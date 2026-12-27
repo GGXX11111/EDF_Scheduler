@@ -107,7 +107,7 @@ fsm_t *fsm_init(fsm_t *fsm,
  * @brief 派发一个事件
  * @param fsm   状态机句柄
  * @param event 事件标志，一次只应包含一个事件位
- * @return 发生转移返回 EDF_OK；无匹配转移、重入或参数无效返回 EDF_ERR
+ * @return 发生转移返回 EDF_OK；无匹配转移、busy 重入或参数无效返回 EDF_ERR
  * @note 按转移表顺序查找第一条 from 与当前状态匹配、且 event 位与运算非零的条目
  * @note 先更新 current_state，再执行转移动作
  * @note 转移动作为 NULL 时只改变状态
@@ -115,9 +115,8 @@ fsm_t *fsm_init(fsm_t *fsm,
  * @note 执行上下文独占：控制块中的 busy 只是重入保护，不提供跨上下文互斥。
  *       同一个 fsm_t 实例只允许由一个执行上下文调用本函数——任务 handler、
  *       某一个固定 ISR，或某一组不会相互抢占的同优先级 ISR，三者只可选其一。
- * @note 若任务与中断、或可嵌套的不同优先级中断需要共享同一实例，必须由调用者
- *       在更高层加临界区，且只包住本函数调用，不得包住转移动作；中断侧应使用
- *       BASEPRI 方式，避免 PRIMASK 屏蔽全部中断。
+ * @note 转移动作在本函数内同步执行，外层临界区包住本函数时也会包住动作；
+ *       任务与中断共享实例时，推荐中断侧用 task_set_event() 交给任务统一派发
  * @note 单事件位与不重入的约定由调用者保证，框架内部不做断言或检查
  */
 edf_status_t fsm_dispatch(fsm_t *fsm, fsm_event_t event);
@@ -125,7 +124,7 @@ edf_status_t fsm_dispatch(fsm_t *fsm, fsm_event_t event);
 /**
  * @brief 复位状态机到初始状态
  * @param fsm 状态机句柄
- * @return 成功返回 EDF_OK；参数无效、未初始化或重入返回 EDF_ERR
+ * @return 成功返回 EDF_OK；参数无效、未初始化或 busy 重入返回 EDF_ERR
  * @note 只修改 current_state 为 initial_state，不执行任何转移动作；
  *       需要恢复初始状态的初始化动作时由调用者自行完成
  * @note 与 fsm_dispatch() 必须处于同一执行上下文，不可在转移动作内调用
@@ -144,7 +143,7 @@ fsm_state_t fsm_get_state(const fsm_t *fsm);
  * @brief 判断当前状态
  * @param fsm   状态机句柄
  * @param state 待比较的状态
- * @return 相返回 EDF_TRUE，否则返回 EDF_FALSE
+ * @return 相等返回 EDF_TRUE，否则返回 EDF_FALSE
  * @note 允许在中断上下文调用
  */
 edf_bool_t fsm_is_state(const fsm_t *fsm, fsm_state_t state);

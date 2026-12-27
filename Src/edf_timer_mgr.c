@@ -57,6 +57,8 @@ timer_t *timer_init(timer_t *timer,
     /* 参数检查 */
     if (timer == (timer_t*)NULL || 
 		timer_reload == 0 || 
+    	(timer_mode != TIMER_MODE_SINGLE && 
+		timer_mode != TIMER_MODE_PERIODIC) || 
 		timer->inited != 0)
     {
         return (timer_t*)NULL;
