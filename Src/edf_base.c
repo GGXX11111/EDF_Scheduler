@@ -40,28 +40,30 @@ extern void timer_update(void);
  */
 edf_status_t hal_timer_init(uint32_t tick_freq)
 {
-    uint32_t load_value;
+    // uint32_t load_value;
 
-    if (tick_freq == 0U)
-    {
-        return EDF_ERR;
-    }
+    // if (tick_freq == 0U)
+    // {
+    //     return EDF_ERR;
+    // }
 
-    /* 计算重装载值 */
-    load_value = SystemCoreClock / tick_freq;
-    if (load_value == 0U || load_value > 0x00FFFFFFUL)
-    {
-        return EDF_ERR;  /* 频率不合法或超出 SysTick 24 位计数范围 */
-    }
+    // /* 计算重装载值 */
+    // load_value = SystemCoreClock / tick_freq;
+    // if (load_value == 0U || load_value > 0x00FFFFFFUL)
+    // {
+    //     return EDF_ERR;  /* 频率不合法或超出 SysTick 24 位计数范围 */
+    // }
 
-    /* 配置 SysTick NVIC 优先级 */
-    HAL_NVIC_SetPriority(SysTick_IRQn, 3, 0);
+    // /* 配置 SysTick NVIC 优先级 */
+    // HAL_NVIC_SetPriority(SysTick_IRQn, 3, 0);
 
-    /* 配置 SysTick */
-    SysTick->LOAD = load_value - 1U;              /* 设置重装载值 */
-    SysTick->VAL  = 0U;                           /* 清空当前计数器 */
-    SysTick->CTRL = SysTick_CTRL_CLKSOURCE_Msk    /* 使用处理器时钟 */
-                  | SysTick_CTRL_TICKINT_Msk;     /* 使能中断（暂不启动计数） */
+    // /* 配置 SysTick */
+    // SysTick->LOAD = load_value - 1U;              /* 设置重装载值 */
+    // SysTick->VAL  = 0U;                           /* 清空当前计数器 */
+    // SysTick->CTRL = SysTick_CTRL_CLKSOURCE_Msk    /* 使用处理器时钟 */
+    //               | SysTick_CTRL_TICKINT_Msk;     /* 使能中断（暂不启动计数） */
+	
+	(void)tick_freq;
 
     return EDF_OK;
 }
@@ -73,12 +75,12 @@ edf_status_t hal_timer_init(uint32_t tick_freq)
  */
 edf_status_t hal_timer_deinit(void)
 {
-    /* 禁用 SysTick 计数器 */
-    SysTick->CTRL &= ~SysTick_CTRL_ENABLE_Msk;
-    SysTick->LOAD = 0U;
-    SysTick->VAL  = 0U;
+    // /* 禁用 SysTick 计数器 */
+    // SysTick->CTRL &= ~SysTick_CTRL_ENABLE_Msk;
+    // SysTick->LOAD = 0U;
+    // SysTick->VAL  = 0U;
 
-    return EDF_OK;
+    return EDF_ERR;
 }
 
 /**
@@ -88,8 +90,8 @@ edf_status_t hal_timer_deinit(void)
  */
 edf_status_t hal_timer_start(void)
 {
-    /* 使能 SysTick 计数器 */
-    SysTick->CTRL |= SysTick_CTRL_ENABLE_Msk;
+    // /* 使能 SysTick 计数器 */
+    // SysTick->CTRL |= SysTick_CTRL_ENABLE_Msk;
 
     return EDF_OK;
 }
@@ -101,10 +103,10 @@ edf_status_t hal_timer_start(void)
  */
 edf_status_t hal_timer_stop(void)
 {
-    /* 禁用 SysTick 计数器 */
-    SysTick->CTRL &= ~SysTick_CTRL_ENABLE_Msk;
+    // /* 禁用 SysTick 计数器 */
+    // SysTick->CTRL &= ~SysTick_CTRL_ENABLE_Msk;
 
-    return EDF_OK;
+    return EDF_ERR;
 }
 
 /**
@@ -143,5 +145,6 @@ edf_status_t edf_base_init(void)
  */
 void SysTick_Handler(void)
 {
+    HAL_IncTick();
     hal_timer_isr();
 }
