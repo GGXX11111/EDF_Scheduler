@@ -1,14 +1,14 @@
 /**
  ******************************************************************************
- * @file    edf_stream_mgr.c
+ * @file    etx_stream_mgr.c
  * @brief   字节流管理器实现
  ******************************************************************************
  */
 
 /* Includes ------------------------------------------------------------------*/
 
-#include "edf_stream_mgr.h"
-#include "edf_base.h"
+#include "etx_stream_mgr.h"
+#include "etx_base.h"
 
 /* Private constants ---------------------------------------------------------*/
 
@@ -51,21 +51,21 @@
 /**
  * @brief 初始化字节流（静态创建）
  */
-stream_t *stream_init(stream_t *stream,
+etx_stream_t *etx_stream_init(etx_stream_t *stream,
                       uint8_t *buffer,
-                      hal_size_t capacity,
-                      task_t *notify_task,
-                      task_event_t notify_event)
+                      uint32_t capacity,
+                      etx_task_t *notify_task,
+                      uint32_t notify_event)
 {
     /* 参数检查 */
-    if (stream == (stream_t *)NULL || 
+    if (stream == (etx_stream_t *)NULL || 
 		buffer == (uint8_t *)NULL || 
         capacity == 0 || 
 		!STREAM_CAP_IS_POW2(capacity) || 
 		!STREAM_IS_ADDR_ALIGNED(buffer) || 
 		stream->inited != 0)
     {
-        return (stream_t *)NULL;
+        return (etx_stream_t *)NULL;
     }
 
     /* 初始化控制块 */
@@ -84,38 +84,38 @@ stream_t *stream_init(stream_t *stream,
 /**
  * @brief 写入字节（部分写入语义）
  */
-edf_status_t stream_write(stream_t *stream,
+etx_status_t etx_stream_write(etx_stream_t *stream,
                           const void *data,
-                          hal_size_t len,
-                          hal_size_t *written)
+                          uint32_t len,
+                          uint32_t *written)
 {
     const uint8_t *src;
-    hal_size_t free_size;
-    hal_size_t first_chunk;
-    hal_size_t second_chunk;
+    uint32_t free_size;
+    uint32_t first_chunk;
+    uint32_t second_chunk;
     uint8_t notify = 0;
-	hal_size_t idx;
+	uint32_t idx;
     uint32_t irq_key;
 
     /* 参数检查 */
-    if (stream == (stream_t *)NULL || 
+    if (stream == (etx_stream_t *)NULL || 
 		stream->inited == 0 || 
-		written == (hal_size_t *)NULL || 
+		written == (uint32_t *)NULL || 
 		(data == (const void *)NULL && len != 0))
     {
-        return EDF_ERR;
+        return ETX_ERR;
     }
 
     /* 长度为 0 视为合法空操作 */
     if (len == 0)
     {
         *written = 0;
-        return EDF_OK;
+        return ETX_OK;
     }
 
     src = (const uint8_t *)data;
 
-    irq_key = hal_critical_enter();
+    irq_key = etx_hal_critical_enter();
 
     free_size = stream->capacity - stream->count;
 
@@ -138,14 +138,14 @@ edf_status_t stream_write(stream_t *stream,
         if (first_chunk > 0)
         {
 			idx = STREAM_IDX(stream, stream->tail);
-            for (hal_size_t i = 0; i < first_chunk; i++)
+            for (uint32_t i = 0; i < first_chunk; i++)
             {
                 stream->buffer[idx + i] = src[i];
             }
         }
         if (second_chunk > 0)
         {
-            for (hal_size_t i = 0; i < second_chunk; i++)
+            for (uint32_t i = 0; i < second_chunk; i++)
             {
                 stream->buffer[i] = src[first_chunk + i];
             }
@@ -156,53 +156,53 @@ edf_status_t stream_write(stream_t *stream,
         notify = 1;
     }
 
-    hal_critical_exit(irq_key);
+    etx_hal_critical_exit(irq_key);
 
     *written = len;
 
     /* 临界区外触发通知 */
-    if (notify && stream->notify_task != (task_t *)NULL)
+    if (notify && stream->notify_task != (etx_task_t *)NULL)
     {
-        task_set_event(stream->notify_task, stream->notify_event);
+        etx_task_set_event(stream->notify_task, stream->notify_event);
     }
 
-    return EDF_OK;
+    return ETX_OK;
 }
 
 /**
  * @brief 从字节流读取字节（消费）
  */
-edf_status_t stream_read(stream_t *stream,
+etx_status_t etx_stream_read(etx_stream_t *stream,
                          void *out,
-                         hal_size_t len,
-                         hal_size_t *readed)
+                         uint32_t len,
+                         uint32_t *readed)
 {
     uint8_t *dst;
-    hal_size_t avail;
-    hal_size_t first_chunk;
-    hal_size_t second_chunk;
-    hal_size_t idx;
+    uint32_t avail;
+    uint32_t first_chunk;
+    uint32_t second_chunk;
+    uint32_t idx;
     uint32_t irq_key;
 
     /* 参数检查 */
-    if (stream == (stream_t *)NULL || 
+    if (stream == (etx_stream_t *)NULL || 
 		stream->inited == 0 || 
-		readed == (hal_size_t *)NULL || 
+		readed == (uint32_t *)NULL || 
 		(out == (void *)NULL && len != 0))
     {
-        return EDF_ERR;
+        return ETX_ERR;
     }
 
     /* 长度为 0 视为合法空操作 */
     if (len == 0)
     {
         *readed = 0;
-        return EDF_OK;
+        return ETX_OK;
     }
 
     dst = (uint8_t *)out;
 
-    irq_key = hal_critical_enter();
+    irq_key = etx_hal_critical_enter();
 
     /* 剩余数据不足：只读取已有部分，实际读取量由 readed 返回 */
     avail = stream->count;
@@ -224,14 +224,14 @@ edf_status_t stream_read(stream_t *stream,
         if (first_chunk > 0)
         {
             idx = STREAM_IDX(stream, stream->head);
-            for (hal_size_t i = 0; i < first_chunk; i++)
+            for (uint32_t i = 0; i < first_chunk; i++)
             {
                 dst[i] = stream->buffer[idx + i];
             }
         }
         if (second_chunk > 0)
         {
-            for (hal_size_t i = 0; i < second_chunk; i++)
+            for (uint32_t i = 0; i < second_chunk; i++)
             {
                 dst[first_chunk + i] = stream->buffer[i];
             }
@@ -241,33 +241,33 @@ edf_status_t stream_read(stream_t *stream,
         stream->count -= len;
     }
 
-    hal_critical_exit(irq_key);
+    etx_hal_critical_exit(irq_key);
 
     *readed = len;
 
-    return EDF_OK;
+    return ETX_OK;
 }
 
 /**
  * @brief 获取读端连续可读区域指针（零拷贝）
  */
-const uint8_t *stream_get_read_ptr(stream_t *stream, hal_size_t *contig_len)
+const uint8_t *etx_stream_get_read_ptr(etx_stream_t *stream, uint32_t *contig_len)
 {
     const uint8_t *ptr;
-    hal_size_t first_chunk;
+    uint32_t first_chunk;
     uint32_t irq_key;
 
-    if (stream == (stream_t *)NULL || 
+    if (stream == (etx_stream_t *)NULL || 
 		stream->inited == 0)
     {
-        if (contig_len != (hal_size_t *)NULL)
+        if (contig_len != (uint32_t *)NULL)
         {
             *contig_len = 0;
         }
         return (const uint8_t *)NULL;
     }
 
-    irq_key = hal_critical_enter();
+    irq_key = etx_hal_critical_enter();
 
     if (stream->count == 0)
     {
@@ -285,9 +285,9 @@ const uint8_t *stream_get_read_ptr(stream_t *stream, hal_size_t *contig_len)
         ptr = &stream->buffer[STREAM_IDX(stream, stream->head)];
     }
 
-    hal_critical_exit(irq_key);
+    etx_hal_critical_exit(irq_key);
 
-    if (contig_len != (hal_size_t *)NULL)
+    if (contig_len != (uint32_t *)NULL)
     {
         *contig_len = first_chunk;
     }
@@ -298,24 +298,24 @@ const uint8_t *stream_get_read_ptr(stream_t *stream, hal_size_t *contig_len)
 /**
  * @brief 获取写端连续可写区域指针（零拷贝）
  */
-uint8_t *stream_get_write_ptr(stream_t *stream, hal_size_t *contig_len)
+uint8_t *etx_stream_get_write_ptr(etx_stream_t *stream, uint32_t *contig_len)
 {
     uint8_t *ptr;
-    hal_size_t free_size;
+    uint32_t free_size;
     uint32_t irq_key;
-    hal_size_t first_chunk;
+    uint32_t first_chunk;
 
-    if (stream == (stream_t *)NULL || 
+    if (stream == (etx_stream_t *)NULL || 
 		stream->inited == 0)
     {
-        if (contig_len != (hal_size_t *)NULL)
+        if (contig_len != (uint32_t *)NULL)
         {
             *contig_len = 0;
         }
         return (uint8_t *)NULL;
     }
 
-    irq_key = hal_critical_enter();
+    irq_key = etx_hal_critical_enter();
 
     free_size = stream->capacity - stream->count;
     if (free_size == 0)
@@ -334,9 +334,9 @@ uint8_t *stream_get_write_ptr(stream_t *stream, hal_size_t *contig_len)
         ptr = &stream->buffer[STREAM_IDX(stream, stream->tail)];
     }
 
-    hal_critical_exit(irq_key);
+    etx_hal_critical_exit(irq_key);
 
-    if (contig_len != (hal_size_t *)NULL)
+    if (contig_len != (uint32_t *)NULL)
     {
         *contig_len = first_chunk;
     }
@@ -347,18 +347,18 @@ uint8_t *stream_get_write_ptr(stream_t *stream, hal_size_t *contig_len)
 /**
  * @brief 推进读索引（消费若干字节）
  */
-edf_status_t stream_advance_read(stream_t *stream, hal_size_t len)
+etx_status_t etx_stream_advance_read(etx_stream_t *stream, uint32_t len)
 {
-    hal_size_t avail;
+    uint32_t avail;
     uint32_t irq_key;
 
-    if (stream == (stream_t *)NULL || 
+    if (stream == (etx_stream_t *)NULL || 
 		stream->inited == 0)
     {
-        return EDF_ERR;
+        return ETX_ERR;
     }
 
-    irq_key = hal_critical_enter();
+    irq_key = etx_hal_critical_enter();
 
     avail = stream->count;
     if (len > avail)
@@ -369,28 +369,28 @@ edf_status_t stream_advance_read(stream_t *stream, hal_size_t len)
     stream->head  += len;
     stream->count -= len;
 
-    hal_critical_exit(irq_key);
+    etx_hal_critical_exit(irq_key);
 
-    return EDF_OK;
+    return ETX_OK;
 }
 
 /**
  * @brief 推进写索引（提交若干字节）
  */
-edf_status_t stream_advance_write(stream_t *stream, hal_size_t len)
+etx_status_t etx_stream_advance_write(etx_stream_t *stream, uint32_t len)
 {
-    hal_size_t free_size;
+    uint32_t free_size;
     uint8_t notify = 0;
-    edf_status_t ret = EDF_OK;
+    etx_status_t ret = ETX_OK;
     uint32_t irq_key;
 
-    if (stream == (stream_t *)NULL || 
+    if (stream == (etx_stream_t *)NULL || 
 		stream->inited == 0)
     {
-        return EDF_ERR;
+        return ETX_ERR;
     }
 
-    irq_key = hal_critical_enter();
+    irq_key = etx_hal_critical_enter();
 
     free_size = stream->capacity - stream->count;
 
@@ -398,7 +398,7 @@ edf_status_t stream_advance_write(stream_t *stream, hal_size_t len)
     if (len > free_size)
     {
         len = free_size;
-        ret = EDF_ERR;
+        ret = ETX_ERR;
     }
 
     if (len > 0)
@@ -408,12 +408,12 @@ edf_status_t stream_advance_write(stream_t *stream, hal_size_t len)
         notify = 1;
     }
 
-    hal_critical_exit(irq_key);
+    etx_hal_critical_exit(irq_key);
 
     /* 临界区外触发通知 */
-    if (notify && stream->notify_task != (task_t *)NULL)
+    if (notify && stream->notify_task != (etx_task_t *)NULL)
     {
-        task_set_event(stream->notify_task, stream->notify_event);
+        etx_task_set_event(stream->notify_task, stream->notify_event);
     }
 
     return ret;
@@ -422,35 +422,35 @@ edf_status_t stream_advance_write(stream_t *stream, hal_size_t len)
 /**
  * @brief 窥视字节（不消费）
  */
-edf_status_t stream_peek(stream_t *stream,
+etx_status_t etx_stream_peek(etx_stream_t *stream,
                          void *out,
-                         hal_size_t len,
-                         hal_size_t *peeked)
+                         uint32_t len,
+                         uint32_t *peeked)
 {
     uint8_t *dst;
-    hal_size_t avail;
-    hal_size_t first_chunk;
-    hal_size_t second_chunk;
-	hal_size_t idx;
+    uint32_t avail;
+    uint32_t first_chunk;
+    uint32_t second_chunk;
+	uint32_t idx;
     uint32_t irq_key;
 
-    if (stream == (stream_t *)NULL || 
+    if (stream == (etx_stream_t *)NULL || 
 		stream->inited == 0 || 
-		peeked == (hal_size_t *)NULL || 
+		peeked == (uint32_t *)NULL || 
 		(out == (void *)NULL && len != 0))
     {
-        return EDF_ERR;
+        return ETX_ERR;
     }
 
     if (len == 0)
     {
         *peeked = 0;
-        return EDF_OK;
+        return ETX_OK;
     }
 
     dst = (uint8_t *)out;
 
-    irq_key = hal_critical_enter();
+    irq_key = etx_hal_critical_enter();
 
     avail = stream->count;
     if (len > avail)
@@ -471,46 +471,46 @@ edf_status_t stream_peek(stream_t *stream,
         if (first_chunk > 0)
         {
             idx = STREAM_IDX(stream, stream->head);
-            for (hal_size_t i = 0; i < first_chunk; i++)
+            for (uint32_t i = 0; i < first_chunk; i++)
             {
                 dst[i] = stream->buffer[idx + i];
             }
         }
         if (second_chunk > 0)
         {
-            for (hal_size_t i = 0; i < second_chunk; i++)
+            for (uint32_t i = 0; i < second_chunk; i++)
             {
                 dst[first_chunk + i] = stream->buffer[i];
             }
         }
     }
 
-    hal_critical_exit(irq_key);
+    etx_hal_critical_exit(irq_key);
 
     *peeked = len;
 
-    return EDF_OK;
+    return ETX_OK;
 }
 
 /**
  * @brief 获取已用字节数
  */
-hal_size_t stream_get_used(stream_t *stream)
+uint32_t etx_stream_get_used(etx_stream_t *stream)
 {
-	hal_size_t used;
+	uint32_t used;
     uint32_t irq_key;
 
-    if (stream == (stream_t *)NULL || 
+    if (stream == (etx_stream_t *)NULL || 
 		stream->inited == 0)
     {
         return 0;
     }
 
-	irq_key = hal_critical_enter();
+	irq_key = etx_hal_critical_enter();
 
 	used = stream->count;
 
-	hal_critical_exit(irq_key);
+	etx_hal_critical_exit(irq_key);
 
     return used;
 }
@@ -518,22 +518,22 @@ hal_size_t stream_get_used(stream_t *stream)
 /**
  * @brief 获取剩余可写字节数
  */
-hal_size_t stream_get_free(stream_t *stream)
+uint32_t etx_stream_get_free(etx_stream_t *stream)
 {
-    hal_size_t free_size;
+    uint32_t free_size;
     uint32_t irq_key;
 
-    if (stream == (stream_t *)NULL || 
+    if (stream == (etx_stream_t *)NULL || 
 		stream->inited == 0)
     {
         return 0;
     }
 
-    irq_key = hal_critical_enter();
+    irq_key = etx_hal_critical_enter();
 
     free_size = stream->capacity - stream->count;
 
-    hal_critical_exit(irq_key);
+    etx_hal_critical_exit(irq_key);
 
     return free_size;
 }
@@ -541,25 +541,25 @@ hal_size_t stream_get_free(stream_t *stream)
 /**
  * @brief 清空字节流
  */
-edf_status_t stream_flush(stream_t *stream)
+etx_status_t etx_stream_flush(etx_stream_t *stream)
 {
     uint32_t irq_key;
 
-    if (stream == (stream_t *)NULL || 
+    if (stream == (etx_stream_t *)NULL || 
 		stream->inited == 0)
     {
-        return EDF_ERR;
+        return ETX_ERR;
     }
 
-    irq_key = hal_critical_enter();
+    irq_key = etx_hal_critical_enter();
 
     stream->head  = 0;
     stream->tail  = 0;
     stream->count = 0;
 
-    hal_critical_exit(irq_key);
+    etx_hal_critical_exit(irq_key);
 
-    return EDF_OK;
+    return ETX_OK;
 }
 
 /* Private functions --------------------------------------------------------*/
