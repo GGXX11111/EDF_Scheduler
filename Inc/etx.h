@@ -1,12 +1,12 @@
 /**
  ******************************************************************************
- * @file    edf.h
+ * @file    etx.h
  * @brief   事件驱动框架主接口
  ******************************************************************************
  */
 
-#ifndef EDF_H
-#define EDF_H
+#ifndef ETX_H
+#define ETX_H
 
 #ifdef __cplusplus
 extern "C" {
@@ -14,12 +14,12 @@ extern "C" {
 
 /* Includes ------------------------------------------------------------------*/
 
-#include "edf_base.h"
-#include "edf_task_mgr.h"
-#include "edf_timer_mgr.h"
-#include "edf_msg_mgr.h"
-#include "edf_stream_mgr.h"
-#include "edf_fsm_mgr.h"
+#include "etx_base.h"
+#include "etx_task_mgr.h"
+#include "etx_timer_mgr.h"
+#include "etx_msg_mgr.h"
+#include "etx_stream_mgr.h"
+#include "etx_fsm_mgr.h"
 
 /* Exported constants --------------------------------------------------------*/
 
@@ -35,4 +35,4 @@ extern "C" {
 }
 #endif
 
-#endif /* EDF_H */
+#endif /* ETX_H */
